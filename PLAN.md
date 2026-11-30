@@ -1,6 +1,6 @@
 # LiteChat build plan
 
-Status: approved on 2026-11-30 (CST). All steps are approved for build.
+Status: version 1 implementation complete on 2026-11-30 (CST). Second-Mac installation and manual UI checks remain for the owner.
 
 This plan covers version 1 as defined in `REQUIREMENTS.md`.
 
@@ -99,12 +99,19 @@ Each step ends with a check that I run before the next step starts.
 
 - An app that Finder starts does not get the shell `PATH`. `pi` is a Node script, so
   LiteChat must find both `pi` and `node`. Step 2 proves this.
-- I have not checked that macOS loads the SVG icons without an asset catalog. Step 4
-  proves this. The fallback is to convert the 10 icons to PDF.
+- SVG loading is verified on macOS 27.2 using NSImage and the app's own Resources/Icons directory; no PDF conversion was needed.
 - A Pi update can change the RPC protocol. The tests ran on Pi 1.5.2.
 - Version 1 cannot rebuild a lost `index.sqlite`. The chat files stay, but the history
   list would be empty.
 - Option+Space can clash with another app on your Mac.
+
+## Implementation notes
+
+- The Makefile assembles the app and compressed DMG directly rather than using a separate packaging script.
+- The live integration test grew to cover model selection, abort, history, forks, attachments and system-prompt restart. Tests use temporary data and isolated settings.
+- Settings offer System, Light and Dark; the default accent is the native macOS accent. A custom accent can override it. Hotkeys use Carbon with modifier/key pickers.
+- Deleting a history row leaves its JSONL session files in place. The index is not rebuilt from session files.
+- Manual visual/clipboard/drag-and-drop checks, hotkey activation and second-Mac verification are not automated.
 
 ## Not in version 1
 

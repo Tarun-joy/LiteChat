@@ -147,6 +147,16 @@ final class EngineTests: XCTestCase {
         chat.attachFile(textURL)
         try await send("Which animal is named in sample.txt? One word.", chat)
         XCTAssertTrue(lastAnswer(chat).contains("zebra"))
+        let savedChat = try XCTUnwrap(chat.currentChat)
+        let settings = ChatSettings(defaults: defaults)
+        settings.systemPrompt = "Answer concisely."
+        await chat.applySystemPromptIfIdle()
+        XCTAssertEqual(client.systemPrompt, settings.systemPrompt)
+        XCTAssertEqual(chat.currentChat?.id, savedChat.id)
+        XCTAssertEqual(chat.selectedModel?.id, luna.id)
+        XCTAssertTrue(chat.messages.contains { $0.role == .user && $0.text.contains("zebra") })
+        try await send("What animal was in the attached text? One word.", chat)
+        XCTAssertTrue(lastAnswer(chat).contains("zebra"))
         chat.close()
         XCTAssertEqual(client.state, .stopped)
     }

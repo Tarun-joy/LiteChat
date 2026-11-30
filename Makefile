@@ -16,7 +16,10 @@ app: build
 	codesign --force --sign - dist/LiteChat.app
 
 dmg: app
-	hdiutil create -ov -format UDZO -volname LiteChat -srcfolder dist/LiteChat.app dist/LiteChat.dmg
+	@set -e; staging=$$(mktemp -d); \
+	ditto dist/LiteChat.app "$$staging/LiteChat.app"; \
+	ln -s /Applications "$$staging/Applications"; \
+	hdiutil create -ov -format UDZO -volname LiteChat -srcfolder "$$staging" dist/LiteChat.dmg
 
 run: app
 	open dist/LiteChat.app

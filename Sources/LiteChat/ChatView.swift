@@ -128,7 +128,7 @@ struct ChatView: View {
         switch chat.engine.state {
         case .starting: ProgressView("Starting Pi…")
         case .failed(let error): Text(error).foregroundStyle(.red)
-        case .ready(let count) where count == 0: Text("No provider is logged in. Log in through Pi.")
+        case .ready(let count) where count == 0: Text("No provider is logged in. Run pi in Terminal and log in, then reopen LiteChat.")
         default: EmptyView()
         }
     }

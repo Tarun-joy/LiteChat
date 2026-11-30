@@ -10,7 +10,12 @@ struct LiteChatApp: App {
         Window("LiteChat", id: "chat") {
             ChatWindow(delegate: delegate)
         }
-        .defaultSize(width: 640, height: 480)
+        .defaultSize(width: 800, height: 560)
+        Settings {
+            SettingsView(settings: delegate.settings, hotKeyError: delegate.hotKeyError)
+                .onChange(of: delegate.settings.hotKeyModifier) { delegate.updateHotKey() }
+                .onChange(of: delegate.settings.hotKeyKey) { delegate.updateHotKey() }
+        }
     }
 }
 
@@ -21,21 +26,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         logFile: URL.libraryDirectory.appending(path: "Logs/LiteChat/litechat.log")
     ))
     lazy var chat = ChatViewModel(engine: engine)
+    let settings = ChatSettings()
     let icons = ProviderIcons.directory()
+    @Observable @MainActor final class HotKeyStatus { var error: String? }
+    let hotKeyStatus = HotKeyStatus()
+    var hotKeyError: String? { hotKeyStatus.error }
+    private lazy var hotKey = GlobalHotKey { [weak self] in self?.showChat() }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         engine.logIconDirectory(icons)
+        updateHotKey()
+    }
+    func updateHotKey() {
+        hotKeyStatus.error = hotKey.register(modifier: settings.hotKeyModifier, key: settings.hotKeyKey)
+        engine.logHotKeyRegistration(succeeded: hotKeyStatus.error == nil)
     }
     var reopenWindow: (() -> Void)?
+    func showChat() {
+        NSApp.activate(ignoringOtherApps: true)
+        reopenWindow?()
+    }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if !flag { reopenWindow?() }
+        showChat()
         return true
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        hotKey.unregister()
         chat.close()
     }
 }
@@ -46,6 +66,10 @@ private struct ChatWindow: View {
 
     var body: some View {
         ChatView(chat: delegate.chat, icons: delegate.icons)
+            .preferredColorScheme(delegate.settings.colorScheme)
+            .tint(delegate.settings.tint)
+            .onChange(of: delegate.settings.systemPrompt) { Task { await delegate.chat.applySystemPromptIfIdle() } }
+            .onChange(of: delegate.chat.canChange) { if delegate.chat.canChange { Task { await delegate.chat.applySystemPromptIfIdle() } } }
             .onAppear {
                 delegate.reopenWindow = { [openWindow] in openWindow(id: "chat") }
             }

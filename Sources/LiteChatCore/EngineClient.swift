@@ -33,7 +33,8 @@ public final class EngineClient {
     @ObservationIgnored private var matcher = ResponseMatcher<CheckedContinuation<JSONValue, Error>>()
     @ObservationIgnored private var generation = UUID()
     @ObservationIgnored private let writer = DispatchQueue(label: "LiteChat.rpc.stdin")
-    @ObservationIgnored private let configuration: EngineConfiguration
+    @ObservationIgnored private var configuration: EngineConfiguration
+    public var systemPrompt: String { configuration.systemPrompt }
     @ObservationIgnored private let log: DiagnosticLog
 
     public init(configuration: EngineConfiguration) {
@@ -47,8 +48,13 @@ public final class EngineClient {
         log.write("Icon directory: \(url?.absoluteString ?? "missing")")
     }
 
-    public func start() async throws {
+    public func logHotKeyRegistration(succeeded: Bool) {
+        log.write(succeeded ? "Global hotkey registered" : "Global hotkey registration failed")
+    }
+
+    public func start(systemPrompt: String? = nil) async throws {
         guard state != .starting, process == nil else { return }
+        if let systemPrompt { configuration.systemPrompt = systemPrompt }
         let run = UUID()
         generation = run
         state = .starting

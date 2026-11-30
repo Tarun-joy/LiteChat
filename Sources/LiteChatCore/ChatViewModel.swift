@@ -51,7 +51,12 @@ public final class ChatViewModel {
         do {
             store = try HistoryStore(url: engine.sessionDirectory.deletingLastPathComponent().appending(path: "index.sqlite"))
             refreshHistory()
-            try await engine.start()
+            try await connect(lifetime: token)
+        } catch { if lifetime == token { addError(error.localizedDescription) } }
+    }
+
+    private func connect(lifetime token: UUID) async throws {
+            try await engine.start(systemPrompt: defaults.string(forKey: "systemPrompt"))
             guard lifetime == token else { return }
             let events = engine.events
             eventTask = Task { [weak self] in
@@ -63,7 +68,39 @@ public final class ChatViewModel {
                 self.finishOffline()
             }
             try await applyDefault(lifetime: token)
-        } catch { if lifetime == token { addError(error.localizedDescription) } }
+    }
+
+    /// Restart only when there is no outstanding turn or session command.
+    public func applySystemPromptIfIdle() async {
+        guard canChange, (defaults.string(forKey: "systemPrompt") ?? ChatSettings.defaultPrompt) != engine.systemPrompt else { return }
+        let saved = currentChat
+        let previousModel = selectedModel
+        let previousThinking = thinkingLevel
+        let token = UUID()
+        lifetime = token
+        isChangingModel = true
+        defer { if lifetime == token { isChangingModel = false } }
+        eventTask?.cancel()
+        eventTask = nil
+        engine.stop()
+        do {
+            try await connect(lifetime: token)
+            guard lifetime == token else { return }
+            if let saved {
+                try await switchCommand("switch_session", fields: ["sessionPath": .string(saved.sessionPath)])
+                guard lifetime == token else { return }
+            }
+            if let previousModel { try await applyModel(previousModel, lifetime: token) }
+            guard lifetime == token else { return }
+            if thinkingLevels.contains(previousThinking) {
+                _ = try await engine.command("set_thinking_level", fields: ["level": .string(previousThinking)])
+                guard lifetime == token else { return }
+                thinkingLevel = previousThinking
+            }
+            if saved != nil { try await reloadMessages(lifetime: token) }
+        } catch {
+            if lifetime == token { selectedModel = nil; addError(error.localizedDescription) }
+        }
     }
 
     public func close() {
@@ -90,6 +127,7 @@ public final class ChatViewModel {
     }
 
     private func applyDefault(lifetime token: UUID) async throws {
+        guard !models.isEmpty else { selectedModel = nil; thinkingLevels = []; return }
         let state = try await engine.command("get_state")
         guard lifetime == token else { return }
         let current = state?["model"].flatMap(ChatModel.init)
