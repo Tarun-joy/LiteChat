@@ -1,5 +1,6 @@
 import Foundation
 import XCTest
+import AppKit
 @testable import LiteChatCore
 
 final class EngineTests: XCTestCase {
@@ -97,8 +98,69 @@ final class EngineTests: XCTestCase {
         let state = try await client.command("get_state")
         XCTAssertEqual(state?["isStreaming"], .bool(false))
         XCTAssertFalse(chat.messages.contains { $0.role == .error })
+        await chat.newChat()
+        try await send("Remember the word apple. Reply OK.", chat)
+        try await send("Remember the second word river. Reply OK.", chat)
+        let first = try XCTUnwrap(chat.currentChat)
+        await chat.newChat()
+        try await send("Remember the word banana. Reply OK.", chat)
+        let second = try XCTUnwrap(chat.currentChat)
+        XCTAssertNotEqual(first.id, second.id)
+        await chat.openChat(first)
+        try await send("What was my first word? One word only.", chat)
+        XCTAssertTrue(lastAnswer(chat).contains("apple"))
+        await chat.openChat(second)
+        try await send("What word did I ask you to remember? One word only.", chat)
+        XCTAssertTrue(lastAnswer(chat).contains("banana"))
+        await chat.openChat(first)
+        let replace = try XCTUnwrap(chat.messages.first { $0.role == .user && $0.text.contains("river") })
+        await chat.editAndResend(replace, text: "My second word is stone. Reply with the first word from my previous message followed by the second word, stone. Both words only.")
+        try await waitUntil { !chat.isRunning }
+        XCTAssertTrue(chat.messages.filter { $0.role == .user }.first?.text.contains("apple") == true)
+        XCTAssertEqual(chat.messages.filter { $0.role == .user }.count, 2)
+        XCTAssertTrue(lastAnswer(chat).contains("apple"))
+        XCTAssertTrue(lastAnswer(chat).contains("stone"))
+        XCTAssertFalse(lastAnswer(chat).contains("river"))
+        XCTAssertEqual(chat.currentChat?.id, first.id)
+        XCTAssertNotEqual(chat.currentChat?.sessionPath, first.sessionPath)
+        XCTAssertEqual(chat.history.filter { $0.id == first.id }.count, 1)
+        chat.search = "river"
+        XCTAssertFalse(chat.history.contains { $0.id == first.id })
+        chat.search = ""
+        await chat.regenerate()
+        try await waitUntil { !chat.isRunning }
+        XCTAssertTrue(lastAnswer(chat).contains("stone"))
+        await chat.newChat()
+        XCTAssertTrue(luna.supportsImages)
+        let bitmap = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 32, pixelsHigh: 32, bitsPerSample: 8, samplesPerPixel: 3, hasAlpha: false, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        var red = [255, 0, 0]
+        for y in 0..<32 { for x in 0..<32 { bitmap.setPixel(&red, atX: x, y: y) } }
+        let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+        let imageURL = root.appending(path: "red.png")
+        try png.write(to: imageURL)
+        chat.attachFile(imageURL)
+        XCTAssertEqual(chat.attachments.count, 1)
+        try await send("What color is this image? One word.", chat)
+        XCTAssertTrue(lastAnswer(chat).contains("red"))
+        let textURL = root.appending(path: "sample.txt")
+        try Data("The animal is a zebra.".utf8).write(to: textURL)
+        chat.attachFile(textURL)
+        try await send("Which animal is named in sample.txt? One word.", chat)
+        XCTAssertTrue(lastAnswer(chat).contains("zebra"))
         chat.close()
         XCTAssertEqual(client.state, .stopped)
+    }
+
+    @MainActor private func send(_ text: String, _ chat: ChatViewModel) async throws {
+        chat.draft = text
+        XCTAssertTrue(chat.canSend)
+        await chat.send()
+        try await waitUntil { !chat.isRunning }
+        XCTAssertFalse(chat.messages.contains { $0.role == .error })
+    }
+
+    @MainActor private func lastAnswer(_ chat: ChatViewModel) -> String {
+        chat.messages.last(where: { $0.role == .assistant })?.text.lowercased() ?? ""
     }
 
     @MainActor private func waitUntil(_ condition: () -> Bool) async throws {

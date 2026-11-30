@@ -41,6 +41,8 @@ public final class EngineClient {
         self.log = DiagnosticLog(url: configuration.logFile)
     }
 
+    public var sessionDirectory: URL { configuration.sessionDirectory }
+
     public func logIconDirectory(_ url: URL?) {
         log.write("Icon directory: \(url?.absoluteString ?? "missing")")
     }

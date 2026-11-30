@@ -6,12 +6,18 @@ public struct ChatMessage: Identifiable, Equatable, Sendable {
     public let id = UUID()
     public let role: Role
     public let text: String
+    public var images: [JSONValue] = []
 }
 
 @MainActor @Observable
 public final class ChatViewModel {
     public let engine: EngineClient
     public var draft = ""
+    public var search = "" { didSet { refreshHistory() } }
+    public private(set) var history: [HistoryChat] = []
+    public private(set) var currentChat: HistoryChat?
+    public private(set) var attachments: [ChatAttachment] = []
+    public var notice: String?
     public private(set) var messages: [ChatMessage] = []
     public private(set) var streamingText = ""
     public private(set) var isRunning = false
@@ -21,9 +27,11 @@ public final class ChatViewModel {
     public private(set) var thinkingLevel = "off"
     public private(set) var thinkingLevels: [String] = []
     public var models: [ChatModel] { engine.models.compactMap(ChatModel.init) }
-    public var canSend: Bool { selectedModel != nil && !isRunning && !isChangingModel && !isStopping && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && isReady }
+    public var canChange: Bool { isReady && !isRunning && !isChangingModel && !isStopping }
+    public var canSend: Bool { selectedModel != nil && canChange && (!draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty) && (selectedModel?.supportsImages == true || !attachments.contains { $0.image != nil }) }
     public var isReady: Bool { if case .ready = engine.state { true } else { false } }
     @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private var store: HistoryStore?
     @ObservationIgnored private var eventTask: Task<Void, Never>?
     @ObservationIgnored private var lifetime = UUID()
     @ObservationIgnored private var turn: UUID?
@@ -41,28 +49,21 @@ public final class ChatViewModel {
         isChangingModel = true
         defer { if lifetime == token { isChangingModel = false } }
         do {
+            store = try HistoryStore(url: engine.sessionDirectory.deletingLastPathComponent().appending(path: "index.sqlite"))
+            refreshHistory()
             try await engine.start()
             guard lifetime == token else { return }
             let events = engine.events
             eventTask = Task { [weak self] in
                 for await event in events {
                     guard let self, self.lifetime == token else { return }
-                    self.receive(event)
+                    await self.receive(event)
                 }
                 guard let self, self.lifetime == token else { return }
-                self.finishTurn()
+                self.finishOffline()
             }
-            let state = try await engine.command("get_state")
-            guard lifetime == token else { return }
-            let current = state?["model"].flatMap(ChatModel.init)
-            selectedModel = models.first { $0.id == current?.id }
-            thinkingLevel = state?["thinkingLevel"]?.string ?? "off"
-            if let preferred = models.first(where: { $0.id == defaults.string(forKey: "defaultModel") }), preferred != selectedModel {
-                try await applyModel(preferred, lifetime: token)
-            } else if selectedModel == nil, let first = models.first {
-                try await applyModel(first, lifetime: token)
-            } else if selectedModel != nil { try await refreshThinking(lifetime: token) }
-        } catch { if lifetime == token, isReady { addError(error.localizedDescription) } }
+            try await applyDefault(lifetime: token)
+        } catch { if lifetime == token { addError(error.localizedDescription) } }
     }
 
     public func close() {
@@ -78,24 +79,132 @@ public final class ChatViewModel {
         thinkingLevels = []
         streamingText = ""
         messages = []
+        currentChat = nil
+        attachments = []
+        draft = ""
     }
+
+    private func refreshHistory() {
+        do { history = try store?.chats(matching: search) ?? [] }
+        catch { notice = error.localizedDescription }
+    }
+
+    private func applyDefault(lifetime token: UUID) async throws {
+        let state = try await engine.command("get_state")
+        guard lifetime == token else { return }
+        let current = state?["model"].flatMap(ChatModel.init)
+        selectedModel = models.first { $0.id == current?.id }
+        if let preferred = models.first(where: { $0.id == defaults.string(forKey: "defaultModel") }) ?? selectedModel ?? models.first {
+            try await applyModel(preferred, lifetime: token)
+        }
+    }
+
+    public func newChat() async {
+        guard canChange else { return }
+        let token = lifetime
+        isChangingModel = true
+        defer { if lifetime == token { isChangingModel = false } }
+        do {
+            try await switchCommand("new_session", fields: [:])
+            guard lifetime == token else { return }
+            currentChat = nil; messages = []; draft = ""; attachments = []
+            try await applyDefault(lifetime: token)
+        } catch { if lifetime == token { addError(error.localizedDescription) } }
+    }
+
+    public func openChat(_ chat: HistoryChat) async {
+        guard canChange, chat.id != currentChat?.id else { return }
+        let token = lifetime
+        isChangingModel = true
+        defer { if lifetime == token { isChangingModel = false } }
+        do {
+            guard isPrivatePath(chat.sessionPath) else { throw EngineError.invalidResponse }
+            try await switchCommand("switch_session", fields: ["sessionPath": .string(chat.sessionPath)])
+            guard lifetime == token else { return }
+            currentChat = chat; messages = []; draft = ""; attachments = []; selectedModel = nil
+            do {
+                guard let model = models.first(where: { $0.provider == chat.provider && $0.modelID == chat.modelID }) else { throw EngineError.commandFailed("The saved model is no longer available. Choose another model.") }
+                try await applyModel(model, lifetime: token)
+            } catch { notice = error.localizedDescription }
+            try await reloadMessages(lifetime: token)
+        } catch { if lifetime == token { addError(error.localizedDescription) } }
+    }
+
+    public func deleteChat(_ chat: HistoryChat) async {
+        guard canChange else { return }
+        if currentChat?.id == chat.id {
+            await newChat()
+            guard currentChat == nil else { return }
+        }
+        do { try store?.delete(chat.id); refreshHistory() } catch { notice = error.localizedDescription }
+    }
+
+    private func switchCommand(_ command: String, fields: [String: JSONValue]) async throws {
+        let result = try await engine.command(command, fields: fields)
+        guard result?["cancelled"] == .bool(false) else { throw EngineError.commandFailed("The session change was cancelled.") }
+    }
+
+    private func isPrivatePath(_ path: String) -> Bool {
+        let root = engine.sessionDirectory.resolvingSymlinksInPath().standardizedFileURL.path
+        return URL(fileURLWithPath: path).resolvingSymlinksInPath().standardizedFileURL.path.hasPrefix(root + "/")
+    }
+
+    public func addAttachment(_ attachment: ChatAttachment) {
+        guard attachment.image == nil || selectedModel?.supportsImages == true else { notice = "This model does not accept images."; return }
+        attachments.append(attachment)
+    }
+    public func attachFile(_ url: URL) {
+        do { addAttachment(try ChatAttachment.file(url)) } catch { notice = error.localizedDescription }
+    }
+    public func removeAttachment(_ id: UUID) { attachments.removeAll { $0.id == id } }
 
     public func send() async {
         guard canSend else { return }
-        let text = draft
-        draft = ""
-        messages.append(.init(role: .user, text: text))
+        let text = ([draft] + attachments.compactMap { attachment in attachment.text.map { "File: \(attachment.name)\n\($0)" } }).filter { !$0.isEmpty }.joined(separator: "\n\n")
+        let images = attachments.compactMap(\.image)
+        draft = ""; attachments = []
+        await prompt(text, images: images)
+    }
+
+    private func prompt(_ text: String, images: [JSONValue]) async {
+        messages.append(.init(role: .user, text: text, images: images))
         let id = UUID()
         turn = id
         isRunning = true
         streamingText = ""
         finalError = nil
         do {
-            let response = try await engine.command("prompt", fields: ["message": .string(text)])
-            if turn == id, response?["disposition"]?.string == "handled" { finishTurn() }
+            var fields: [String: JSONValue] = ["message": .string(text)]
+            if !images.isEmpty { fields["images"] = .array(images) }
+            let response = try await engine.command("prompt", fields: fields)
+            if turn == id, response?["disposition"]?.string == "handled" { await finishTurn() }
         } catch {
-            if turn == id { finalError = error.localizedDescription; finishTurn() }
+            if turn == id { finalError = error.localizedDescription; await finishTurn() }
         }
+    }
+
+    public func editAndResend(_ message: ChatMessage, text: String) async {
+        guard canChange, selectedModel != nil, message.role == .user, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !message.images.isEmpty else { return }
+        guard message.images.isEmpty || selectedModel?.supportsImages == true else { notice = "This model does not accept images."; return }
+        let token = lifetime
+        isChangingModel = true
+        defer { if lifetime == token { isChangingModel = false } }
+        do {
+            let users = messages.filter { $0.role == .user }
+            guard let index = users.firstIndex(where: { $0.id == message.id }) else { return }
+            let result = try await engine.command("get_fork_messages")
+            guard let entries = result?["messages"]?.array, entries.count == users.count, let entryID = entries[index]["entryId"]?.string else { throw EngineError.commandFailed("Could not locate this message in the session.") }
+            try await switchCommand("fork", fields: ["entryId": .string(entryID)])
+            guard lifetime == token else { return }
+            try await reloadMessages(lifetime: token)
+            try await persist(lifetime: token, allowEmpty: true)
+            guard lifetime == token else { return }
+            await prompt(text, images: message.images)
+        } catch { if lifetime == token { addError(error.localizedDescription) } }
+    }
+
+    public func regenerate() async {
+        if let last = messages.last(where: { $0.role == .user }) { await editAndResend(last, text: last.text) }
     }
 
     public func stop() async {
@@ -105,17 +214,19 @@ public final class ChatViewModel {
         defer { if lifetime == token { isStopping = false } }
         do { _ = try await engine.command("abort") }
         catch { if lifetime == token { addError(error.localizedDescription) } }
-        // agent_settled, not the abort response, completes the turn.
     }
 
     public func selectModel(_ model: ChatModel) async {
-        guard isReady, !isRunning, !isChangingModel, !isStopping else { return }
+        guard canChange else { return }
         let token = lifetime
         isChangingModel = true
         defer { if lifetime == token { isChangingModel = false } }
         do {
             try await applyModel(model, lifetime: token)
-            if lifetime == token { defaults.set(model.id, forKey: "defaultModel") }
+            guard lifetime == token else { return }
+            defaults.set(model.id, forKey: "defaultModel")
+            if currentChat != nil { try await persist(lifetime: token, allowEmpty: true) }
+            if !model.supportsImages, attachments.contains(where: { $0.image != nil }) { notice = "This model does not accept images. Remove the images or select another model." }
         } catch { if lifetime == token { addError(error.localizedDescription) } }
     }
 
@@ -136,7 +247,7 @@ public final class ChatViewModel {
     }
 
     public func selectThinking(_ level: String) async {
-        guard isReady, !isRunning, !isChangingModel, !isStopping, thinkingLevels.contains(level) else { return }
+        guard canChange, thinkingLevels.contains(level) else { return }
         let token = lifetime
         isChangingModel = true
         defer { if lifetime == token { isChangingModel = false } }
@@ -147,33 +258,73 @@ public final class ChatViewModel {
         } catch { if lifetime == token { addError(error.localizedDescription) } }
     }
 
-    private func receive(_ event: JSONValue) {
+    private static func text(_ message: JSONValue) -> String {
+        message["content"]?.string ?? message["content"]?.array?.filter { $0["type"]?.string == "text" }.compactMap { $0["text"]?.string }.joined(separator: "\n") ?? ""
+    }
+    private func reloadMessages(lifetime token: UUID) async throws {
+        let response = try await engine.command("get_messages")
+        guard lifetime == token else { return }
+        guard let records = response?["messages"]?.array else { throw EngineError.invalidResponse }
+        messages = records.flatMap { record -> [ChatMessage] in
+            guard let role = record["role"]?.string.flatMap(ChatMessage.Role.init(rawValue:)), role != .error else { return [] }
+            let text = Self.text(record)
+            let images = record["content"]?.array?.filter { $0["type"]?.string == "image" } ?? []
+            var rows: [ChatMessage] = []
+            if !text.isEmpty || !images.isEmpty || role == .user { rows.append(.init(role: role, text: text, images: images)) }
+            if role == .assistant, record["stopReason"]?.string != "aborted", let error = record["errorMessage"]?.string { rows.append(.init(role: .error, text: error)) }
+            return rows
+        }
+    }
+    private func persist(lifetime token: UUID, allowEmpty: Bool = false) async throws {
+        let state = try await engine.command("get_state")
+        guard lifetime == token else { return }
+        guard let model = selectedModel, let path = state?["sessionFile"]?.string, isPrivatePath(path) else { return }
+        let first = messages.first { $0.role == .user }
+        guard first != nil || (allowEmpty && currentChat != nil) else { return }
+        var chat = currentChat ?? HistoryChat(title: "New Chat", sessionPath: path, provider: model.provider, modelID: model.modelID)
+        if let first { chat.title = first.text.isEmpty ? "Image" : String(first.text.prefix(60)).replacingOccurrences(of: "\n", with: " ") }
+        chat.sessionPath = path; chat.provider = model.provider; chat.modelID = model.modelID; chat.updated = Date()
+        try store?.save(chat, messageTexts: messages.filter { $0.role != .error }.map(\.text))
+        currentChat = chat
+        refreshHistory()
+    }
+
+    private func receive(_ event: JSONValue) async {
         guard isRunning else { return }
         let message = event["message"]
         switch event["type"]?.string {
         case "message_start" where message?["role"]?.string == "assistant":
-            streamingText = ""
-            finalError = nil
+            streamingText = ""; finalError = nil
         case "message_update":
             let update = event["assistantMessageEvent"]
             if update?["type"]?.string == "text_delta" { streamingText += update?["delta"]?.string ?? "" }
         case "message_end" where message?["role"]?.string == "assistant":
-            streamingText = message?["content"]?.array?.filter { $0["type"]?.string == "text" }.compactMap { $0["text"]?.string }.joined(separator: "\n") ?? ""
+            streamingText = message.map(Self.text) ?? ""
             finalError = message?["stopReason"]?.string == "aborted" ? nil : message?["errorMessage"]?.string
-        case "agent_settled":
-            finishTurn()
+        case "agent_settled": await finishTurn()
         default: break
         }
     }
 
-    private func finishTurn() {
+    private func finishTurn() async {
+        guard turn != nil else { return }
+        turn = nil
+        let token = lifetime
+        let error = finalError
+        do {
+            try await reloadMessages(lifetime: token)
+            try await persist(lifetime: token)
+            guard lifetime == token else { return }
+            if let error, !messages.contains(where: { $0.role == .error && $0.text == error }) { addError(error) }
+            streamingText = ""; finalError = nil; isRunning = false
+        } catch {
+            if lifetime == token { finalError = error.localizedDescription; finishOffline() }
+        }
+    }
+    private func finishOffline() {
         if !streamingText.isEmpty { messages.append(.init(role: .assistant, text: streamingText)) }
         if let finalError { addError(finalError) }
-        finalError = nil
-        streamingText = ""
-        turn = nil
-        isRunning = false
+        finalError = nil; streamingText = ""; turn = nil; isRunning = false
     }
-
     private func addError(_ text: String) { messages.append(.init(role: .error, text: text)) }
 }
