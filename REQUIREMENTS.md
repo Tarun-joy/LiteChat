@@ -1,0 +1,130 @@
+# LiteChat requirements
+
+Status: ideation. No app code exists. Last updated 2026-11-30 (CST).
+
+LiteChat is a small native macOS chat app. It talks to models through the Pi
+installation on the same Mac and uses the Pi login for model access.
+
+## Decided
+
+### App
+
+- Native macOS app, opened from the Dock.
+- A global hotkey shows the normal chat window. The hotkey works only while the app runs.
+- When the window closes, the app stays in the Dock with no engine process.
+- Cmd-Q stops everything. No daemon, no login item, no menu bar helper.
+
+### Chat
+
+- Chat only. The model has no tools.
+- One text box for input.
+- Attachments: images, and text and code files. No PDF or Office files in version 1.
+- Thinking level control for models that support it.
+- Edit and resend a message. Regenerate an answer.
+- System prompt: a short plain default, editable in settings.
+- Export a chat.
+
+### Output
+
+- Answers show in blocks. Code shows in code blocks.
+- One simple copy button on every code block and on every full answer.
+
+### Models
+
+- Model access comes from Pi auth (`~/.pi/agent/auth.json`). LiteChat has no login of its own.
+- The model switcher lists all authenticated models, with a search field.
+- Each model shows the icon of its provider.
+- The user can switch models inside a chat.
+
+### History
+
+- LiteChat keeps its own chat store, separate from Pi terminal sessions.
+- LiteChat chats do not appear in `pi --resume`.
+- The history shows only chats that started in LiteChat.
+- Full-text search across message text, with SQLite FTS5.
+- History stays on each Mac. No sync.
+
+### Speed and resources
+
+- The window opens at once.
+- An engine process may stay alive while the window is open.
+- Nothing runs after Cmd-Q.
+
+### Packaging
+
+- Source folder: `~/ClaudCode/LiteChat`.
+- Delivery: one DMG, for the owner's own Macs.
+- Apple Silicon only.
+- Not notarized. On each other Mac, the user allows the first open in System Settings.
+- Prerequisite on each Mac: Node, Pi installed, Pi logged in.
+- LiteChat ships no credentials.
+
+### Error cases that LiteChat must handle
+
+- `pi` is missing: show the install step.
+- No provider is logged in: show a clear message, not an empty model list.
+- A provider rejects a request (no balance, no plan, rate limit): show the provider
+  error in the chat.
+
+## Open
+
+1. Engine: `pi --mode rpc` or Pi Durable. See the test results below.
+2. Provider icons: where the icon set comes from, and what an unknown provider shows.
+3. OpenRouter models: show the OpenRouter icon, or the icon of the model maker.
+4. Extension providers: whether the switcher must list models that only a Pi extension provides.
+5. Export format.
+6. Hotkey key combination.
+
+## Engine test, 2026-11-30
+
+Setup: this Mac (arm64, macOS 27.2), Pi 1.5.2, Pi Durable 1.5.2, Node 24.22.2.
+Each number comes from one to four runs of a throwaway script. Treat the numbers as
+rough, not as a benchmark.
+
+| Measure | `pi --mode rpc` (lean flags) | Pi Durable (Node script, SQLite) |
+|---|---|---|
+| Start to ready | 0.24 to 0.42 s | 0.17 to 0.28 s |
+| Memory at ready | 140 to 146 MB | 81 to 83 MB |
+| Memory after a short chat | 173 to 176 MB | 124 to 136 MB |
+| Idle CPU over 10 s | 0.0 s | 0.0 s |
+| Reopen a saved chat | 0.21 to 0.73 s | 0.28 s |
+| API-key provider | works | works |
+| OAuth provider, fresh token | works | works |
+| OAuth token refresh | Pi does it | not tested; needs a bridge that writes `auth.json` |
+| Switch model inside a chat | works | works |
+| Chat context after reopen | kept | kept |
+| Chat storage | JSONL files in an app-only folder | one SQLite file |
+
+Lean flags: `--no-extensions --no-mcp --no-skills --no-prompt-templates --no-themes
+--no-context-files --no-tools --offline`.
+
+Time to the first token was 1.2 to 2.2 s on both engines. The network and the
+provider set that time, not the engine.
+
+### Findings
+
+- Pi Durable used about 60 MB less memory than `pi --mode rpc`.
+- Pi Durable has no RPC mode. LiteChat would need its own Node sidecar and its own
+  protocol between Swift and Node.
+- Pi Durable is not part of a Pi install. The DMG would have to ship it. The test
+  install was 120 MB on disk before any bundling.
+- Pi Durable marks its API as experimental.
+- The Pi Durable test read `auth.json` through a read-only bridge. Two OAuth tokens
+  on this Mac were due to expire within the hour, so a real app needs refresh.
+  Pi 1.5.2 does not export its `AuthStorage` class from the package entry.
+- The Pi Durable test loaded built-in providers only. It did not apply
+  `~/.pi/agent/models.json`.
+- With lean flags, `pi --mode rpc` listed 452 models. One provider
+  (`grok-subscription`, 11 models) comes from a Pi extension and appears only without
+  `--no-extensions`. Without lean flags, start took 1.98 s and memory was about 345 MB.
+- Three API-key providers failed for account reasons, not auth reasons: no balance,
+  no plan, and a rate limit. An authenticated model is not always a usable model.
+
+### Recommendation
+
+Use `pi --mode rpc`. It needs no engine code, Pi keeps the tokens fresh, and every
+target Mac already has it. The cost is about 60 MB more memory while the window is
+open, and chats stored as JSONL with SQLite as the search index.
+
+Choose Pi Durable only if SQLite as the single chat store matters more than that
+extra code and risk.
