@@ -11,6 +11,7 @@ installation on the same Mac and uses the Pi login for model access.
 
 - Native macOS app, opened from the Dock.
 - A global hotkey shows the normal chat window. The hotkey works only while the app runs.
+- The hotkey is a setting. The default is Option+Space.
 - When the window closes, the app stays in the Dock with no engine process.
 - Cmd-Q stops everything. No daemon, no login item, no menu bar helper.
 
@@ -22,7 +23,9 @@ installation on the same Mac and uses the Pi login for model access.
 - Thinking level control for models that support it.
 - Edit and resend a message. Regenerate an answer.
 - System prompt: a short plain default, editable in settings.
-- Export a chat.
+- Copy link: one action copies a link to the stored file of the current chat, so that
+  other tools can read the chat content directly from that file.
+- No export to a separate file.
 
 ### Output
 
@@ -34,6 +37,8 @@ installation on the same Mac and uses the Pi login for model access.
 - Model access comes from Pi auth (`~/.pi/agent/auth.json`). LiteChat has no login of its own.
 - The model switcher lists all authenticated models, with a search field.
 - The user can switch models inside a chat.
+- Version 1 does not list models that only a Pi extension provides, such as
+  `grok-subscription`.
 
 ### Icons
 
@@ -43,6 +48,14 @@ installation on the same Mac and uses the Pi login for model access.
 - Source: `@lobehub/icons-static-svg` (MIT licence for the package). The logos stay
   trademarks of their owners, which matters only if LiteChat is ever published.
 - Coverage on 2026-11-30: all 11 provider names have an icon.
+- LiteChat uses the colour icon where one exists, and the one-colour icon otherwise.
+  Today 3 of the 10 icon files have a colour version: `openrouter`, `kimi` and
+  `deepseek`.
+
+### Appearance
+
+- Custom themes that the user can configure.
+- An accent colour setting.
 
 ### Engine
 
@@ -84,10 +97,12 @@ installation on the same Mac and uses the Pi login for model access.
 
 1. A future provider without an icon: what it shows. None exists today. Proposed: a
    neutral placeholder.
-2. Extension providers: whether the switcher must list models that only a Pi extension
-   provides. Proposed: not in version 1.
-3. Export format. Proposed: one Markdown file, plus "copy whole chat".
-4. Hotkey key combination. Proposed: a setting, with Option+Space as the default.
+2. Copy link format: a plain file path, a `file://` URL, or a `litechat://` link that
+   opens the chat in LiteChat. The stored file is Pi session JSONL, not plain prose.
+3. Theme format. Proposed: read Pi theme JSON files from `~/.pi/agent/themes/`, so
+   LiteChat adds no theme format of its own. Not yet checked: how well the Pi terminal
+   colour names fit a macOS window.
+4. Whether LiteChat follows the macOS light and dark setting.
 5. Not yet tested with `pi --mode rpc`: image attachments, edit and resend (`fork`),
    and thinking level (`set_thinking_level`).
 
