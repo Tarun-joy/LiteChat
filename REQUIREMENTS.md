@@ -97,8 +97,8 @@ installation on the same Mac and uses the Pi login for model access.
 
 ## Open
 
-1. Not yet tested with `pi --mode rpc`: image attachments, edit and resend (`fork`),
-   and thinking level (`set_thinking_level`).
+No decision is open. The build plan must cover the three findings in "RPC feature
+test" below.
 
 ## Deferred
 
@@ -157,6 +157,29 @@ provider set that time, not the engine.
 `pi --mode rpc`, chosen on 2026-11-30. It needs no engine code, Pi keeps the tokens
 fresh, and every target Mac already has it. The cost is about 60 MB more memory while
 the window is open, and chats stored as JSONL with SQLite as the search index.
+
+## RPC feature test, 2026-11-30
+
+Setup: `pi --mode rpc` with lean flags, model `openai-codex/gpt-5.6-luna`, one run each.
+
+| Feature | RPC command | Result |
+|---|---|---|
+| Image attachment | `prompt` with `images` | works: the model named a red and a blue test image |
+| Thinking level | `set_thinking_level` | works: `high` gave a thinking block, `off` gave none |
+| List of levels | `get_available_thinking_levels` | works: seven levels for this model |
+| Edit and resend | `fork`, then `prompt` | works: the model kept `apple`, dropped `river`, took `stone` |
+| Regenerate | `fork` at the last message, then `prompt` | works |
+
+### Findings
+
+- `fork` writes a new session file each time and keeps the old file. The new file names
+  its parent in `parentSession`. LiteChat must show an edited chat as one chat in the
+  history, not as one entry per file.
+- The file path that "Copy link" copies changes after an edit or a regenerate, because
+  the chat moves to the new file.
+- Lean flags do not keep `~/.pi/agent/APPEND_SYSTEM.md` out. Without a fix, LiteChat
+  answers follow the owner's Pi response style. One test showed that the
+  `--append-system-prompt` flag replaces that file, so LiteChat must always pass it.
 
 ## Icon map, 2026-11-30
 
