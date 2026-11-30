@@ -55,6 +55,7 @@ installation on the same Mac and uses the Pi login for model access.
 ### Appearance
 
 - LiteChat has its own small theme picker in settings. It does not read Pi theme files.
+- Version 1 ships the basic themes only: Light and Dark.
 - LiteChat follows the macOS light and dark setting.
 - Each theme has a default accent colour. An accent colour setting overrides it.
 
@@ -96,13 +97,15 @@ installation on the same Mac and uses the Pi login for model access.
 
 ## Open
 
-1. A future provider without an icon: what it shows. None exists today. Proposed: a
-   neutral placeholder.
-2. Themes: which themes ship in version 1, and whether each theme has a light and a
-   dark version. Proposed: a few built-in themes, each with a light and a dark version,
-   and no theme editor in version 1.
-3. Not yet tested with `pi --mode rpc`: image attachments, edit and resend (`fork`),
+1. Not yet tested with `pi --mode rpc`: image attachments, edit and resend (`fork`),
    and thinking level (`set_thinking_level`).
+
+## Deferred
+
+- Custom themes that the user defines.
+- What a future provider without an icon shows. None exists today.
+- Models that only a Pi extension provides.
+- PDF and Office attachments.
 
 ## Engine test, 2026-11-30
 
