@@ -59,9 +59,10 @@ public final class HistoryStore {
     }
     public func chats(matching query: String = "") throws -> [HistoryChat] {
         let words = query.split(whereSeparator: \.isWhitespace).map { "\"" + $0.replacingOccurrences(of: "\"", with: "\"\"") + "\"" }
-        let condition = words.isEmpty ? "" : " WHERE id IN (SELECT chat_id FROM search WHERE search MATCH ?)"
+        // Match each term against the whole chat, including existing per-message index rows.
+        let condition = words.isEmpty ? "" : " WHERE " + words.map { _ in "id IN (SELECT chat_id FROM search WHERE search MATCH ?)" }.joined(separator: " AND ")
         var rows: [HistoryChat] = []
-        try statement("SELECT id,title,path,provider,model,created,updated FROM chats" + condition + " ORDER BY updated DESC", words.isEmpty ? [] : [words.joined(separator: " AND ")]) { stmt in
+        try statement("SELECT id,title,path,provider,model,created,updated FROM chats" + condition + " ORDER BY updated DESC", words) { stmt in
             func text(_ i: Int32) -> String { sqlite3_column_text(stmt, i).map { String(cString: $0) } ?? "" }
             var status = sqlite3_step(stmt)
             while status == SQLITE_ROW {

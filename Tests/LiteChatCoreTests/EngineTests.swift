@@ -157,6 +157,25 @@ final class EngineTests: XCTestCase {
         XCTAssertTrue(chat.messages.contains { $0.role == .user && $0.text.contains("zebra") })
         try await send("What animal was in the attached text? One word.", chat)
         XCTAssertTrue(lastAnswer(chat).contains("zebra"))
+        await chat.newChat()
+        chat.draft = "Remember the word kumquat. Reply OK."
+        await chat.send()
+        XCTAssertTrue(chat.isRunning)
+        chat.close()
+        XCTAssertEqual(client.state, .stopped)
+        await chat.start()
+        let interrupted = try XCTUnwrap(chat.history.first { $0.title.contains("kumquat") })
+        await chat.openChat(interrupted)
+        XCTAssertTrue(chat.messages.contains { $0.role == .user && $0.text.contains("kumquat") })
+        chat.draft = "Remember persimmon too. Reply OK."
+        await chat.send()
+        XCTAssertTrue(chat.isRunning)
+        chat.close()
+        await chat.start()
+        chat.search = "kumquat persimmon"
+        XCTAssertEqual(chat.history.map(\.id), [interrupted.id])
+        await chat.openChat(try XCTUnwrap(chat.history.first))
+        XCTAssertTrue(chat.messages.contains { $0.role == .user && $0.text.contains("persimmon") })
         chat.close()
         XCTAssertEqual(client.state, .stopped)
     }

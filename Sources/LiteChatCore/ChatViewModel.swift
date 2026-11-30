@@ -36,6 +36,10 @@ public final class ChatViewModel {
     @ObservationIgnored private var lifetime = UUID()
     @ObservationIgnored private var turn: UUID?
     @ObservationIgnored private var finalError: String?
+    @ObservationIgnored private var sessionPath: String?
+    @ObservationIgnored private var pendingPrompt = false
+    @ObservationIgnored private var promptAccepted = false
+    @ObservationIgnored private var completedAnswer: String?
 
     public init(engine: EngineClient, defaults: UserDefaults = .standard) {
         self.engine = engine
@@ -108,6 +112,15 @@ public final class ChatViewModel {
         eventTask?.cancel()
         eventTask = nil
         engine.stop()
+        // Pi creates its first file at the user message, even if the answer never finishes.
+        // Cover closing before the prompt response or settlement reaches this actor.
+        if pendingPrompt, let sessionPath, FileManager.default.fileExists(atPath: sessionPath), promptAccepted || currentChat == nil {
+            do { try saveSnapshot(path: sessionPath) } catch { notice = error.localizedDescription }
+        }
+        pendingPrompt = false
+        promptAccepted = false
+        completedAnswer = nil
+        sessionPath = nil
         turn = nil
         isRunning = false
         isStopping = false
@@ -165,6 +178,7 @@ public final class ChatViewModel {
                 try await applyModel(model, lifetime: token)
             } catch { notice = error.localizedDescription }
             try await reloadMessages(lifetime: token)
+            try await persist(lifetime: token, allowEmpty: true)
         } catch { if lifetime == token { addError(error.localizedDescription) } }
     }
 
@@ -208,6 +222,9 @@ public final class ChatViewModel {
         messages.append(.init(role: .user, text: text, images: images))
         let id = UUID()
         turn = id
+        pendingPrompt = true
+        promptAccepted = false
+        completedAnswer = nil
         isRunning = true
         streamingText = ""
         finalError = nil
@@ -215,7 +232,13 @@ public final class ChatViewModel {
             var fields: [String: JSONValue] = ["message": .string(text)]
             if !images.isEmpty { fields["images"] = .array(images) }
             let response = try await engine.command("prompt", fields: fields)
-            if turn == id, response?["disposition"]?.string == "handled" { await finishTurn() }
+            if turn == id {
+                if response?["disposition"]?.string == "handled" { await finishTurn() }
+                else {
+                    promptAccepted = true
+                    indexAcceptedPrompt()
+                }
+            }
         } catch {
             if turn == id { finalError = error.localizedDescription; await finishTurn() }
         }
@@ -280,6 +303,7 @@ public final class ChatViewModel {
         let levels = try await engine.command("get_available_thinking_levels")
         let state = try await engine.command("get_state")
         guard lifetime == token else { return }
+        sessionPath = state?["sessionFile"]?.string
         thinkingLevels = levels?["levels"]?.array?.compactMap(\.string) ?? []
         thinkingLevel = state?["thinkingLevel"]?.string ?? "off"
     }
@@ -316,13 +340,28 @@ public final class ChatViewModel {
     private func persist(lifetime token: UUID, allowEmpty: Bool = false) async throws {
         let state = try await engine.command("get_state")
         guard lifetime == token else { return }
-        guard let model = selectedModel, let path = state?["sessionFile"]?.string, isPrivatePath(path) else { return }
+        sessionPath = state?["sessionFile"]?.string
+        guard let path = sessionPath else { return }
+        try saveSnapshot(path: path, allowEmpty: allowEmpty)
+    }
+
+    private func indexAcceptedPrompt() {
+        guard let sessionPath, FileManager.default.fileExists(atPath: sessionPath) else { return }
+        do { try saveSnapshot(path: sessionPath) } catch { notice = error.localizedDescription }
+    }
+
+    private func saveSnapshot(path: String, allowEmpty: Bool = false) throws {
+        guard let model = selectedModel, isPrivatePath(path) else { return }
         let first = messages.first { $0.role == .user }
         guard first != nil || (allowEmpty && currentChat != nil) else { return }
         var chat = currentChat ?? HistoryChat(title: "New Chat", sessionPath: path, provider: model.provider, modelID: model.modelID)
         if let first { chat.title = first.text.isEmpty ? "Image" : String(first.text.prefix(60)).replacingOccurrences(of: "\n", with: " ") }
         chat.sessionPath = path; chat.provider = model.provider; chat.modelID = model.modelID; chat.updated = Date()
-        try store?.save(chat, messageTexts: messages.filter { $0.role != .error }.map(\.text))
+        var texts = messages.filter { $0.role != .error }.map(\.text)
+        if pendingPrompt, let completedAnswer, messages.last(where: { $0.role != .error })?.role == .user {
+            texts.append(completedAnswer)
+        }
+        try store?.save(chat, messageTexts: texts)
         currentChat = chat
         refreshHistory()
     }
@@ -331,14 +370,20 @@ public final class ChatViewModel {
         guard isRunning else { return }
         let message = event["message"]
         switch event["type"]?.string {
+        case "message_end" where message?["role"]?.string == "user":
+            promptAccepted = true
+            indexAcceptedPrompt()
         case "message_start" where message?["role"]?.string == "assistant":
-            streamingText = ""; finalError = nil
+            indexAcceptedPrompt()
+            streamingText = ""; finalError = nil; completedAnswer = nil
         case "message_update":
             let update = event["assistantMessageEvent"]
             if update?["type"]?.string == "text_delta" { streamingText += update?["delta"]?.string ?? "" }
         case "message_end" where message?["role"]?.string == "assistant":
             streamingText = message.map(Self.text) ?? ""
             finalError = message?["stopReason"]?.string == "aborted" ? nil : message?["errorMessage"]?.string
+            completedAnswer = streamingText
+            indexAcceptedPrompt()
         case "agent_settled": await finishTurn()
         default: break
         }
@@ -351,10 +396,13 @@ public final class ChatViewModel {
         let error = finalError
         do {
             try await reloadMessages(lifetime: token)
+            guard lifetime == token else { return }
+            completedAnswer = nil // get_messages is authoritative once the run settles.
             try await persist(lifetime: token)
             guard lifetime == token else { return }
             if let error, !messages.contains(where: { $0.role == .error && $0.text == error }) { addError(error) }
             streamingText = ""; finalError = nil; isRunning = false
+            pendingPrompt = false; promptAccepted = false; completedAnswer = nil
         } catch {
             if lifetime == token { finalError = error.localizedDescription; finishOffline() }
         }
@@ -363,6 +411,7 @@ public final class ChatViewModel {
         if !streamingText.isEmpty { messages.append(.init(role: .assistant, text: streamingText)) }
         if let finalError { addError(finalError) }
         finalError = nil; streamingText = ""; turn = nil; isRunning = false
+        pendingPrompt = false; promptAccepted = false; completedAnswer = nil
     }
     private func addError(_ text: String) { messages.append(.init(role: .error, text: text)) }
 }
