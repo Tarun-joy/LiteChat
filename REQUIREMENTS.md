@@ -37,14 +37,12 @@ installation on the same Mac and uses the Pi login for model access.
 
 ### Icons
 
-- Each model shows the icon of its maker, for example OpenAI, Anthropic or Google.
-- The icon follows the maker, not the route. `anthropic/...` through OpenRouter and the
-  direct `anthropic` provider show the same icon. LiteChat does not depend on OpenRouter
-  for icons.
+- Each model shows the icon of its Pi provider, for example OpenAI or Anthropic.
+- Every model that comes through OpenRouter shows the OpenRouter icon.
 - The icons ship inside the app as SVG files. LiteChat loads no icon from the network.
 - Source: `@lobehub/icons-static-svg` (MIT licence for the package). The logos stay
   trademarks of their owners, which matters only if LiteChat is ever published.
-- Coverage on 2026-11-30: 37 of 47 names have an icon, which covers 447 of 463 models.
+- Coverage on 2026-11-30: all 11 provider names have an icon.
 
 ### Engine
 
@@ -84,9 +82,8 @@ installation on the same Mac and uses the Pi login for model access.
 
 ## Open
 
-1. Makers without an icon: what they show. Proposed: a neutral monogram. The 10 names
-   are `thinkingmachines`, `xiaomi`, `prism-ml`, `elorian`, `particle-ai`, `recursive`,
-   `ricursiveai`, `typesafe`, `kt` and `motif-technologies` (16 models).
+1. A future provider without an icon: what it shows. None exists today. Proposed: a
+   neutral placeholder.
 2. Extension providers: whether the switcher must list models that only a Pi extension
    provides. Proposed: not in version 1.
 3. Export format. Proposed: one Markdown file, plus "copy whole chat".
@@ -147,42 +144,22 @@ the window is open, and chats stored as JSONL with SQLite as the search index.
 
 ## Icon map, 2026-11-30
 
-Names come from the Pi provider list and from the maker prefix of each OpenRouter
-model id. Icon names are file names in `@lobehub/icons-static-svg` 1.107.0.
+Names are the Pi provider names in `~/.pi/agent/auth.json`. Icon names are file names
+in `@lobehub/icons-static-svg` 1.107.0.
 
-| Name in Pi | Models | Icon |
+| Pi provider | Models | Icon |
 |---|---|---|
-| `openai`, `openai-codex` | 143 | `openai` |
-| `anthropic` | 44 | `anthropic` |
-| `google` | 40 | `google` or `gemini` |
-| `qwen` | 40 | `qwen` |
-| `deepseek` | 22 | `deepseek` |
-| `z-ai`, `zai-coding-cn` | 25 | `zai` |
-| `mistralai` | 18 | `mistral` |
-| `moonshotai`, `kimi-coding` | 20 | `moonshot` or `kimi` |
-| `x-ai`, `xai`, `grok-subscription` | 24 | `xai` or `grok` |
-| `meta`, `meta-llama` | 13 | `meta` |
-| `openrouter` | 6 | `openrouter` |
-| `aion-labs` | 5 | `aionlabs` |
-| `amazon` | 5 | `aws` or `nova` |
-| `cohere` | 5 | `cohere` |
-| `minimax` | 5 | `minimax` |
-| `nvidia` | 5 | `nvidia` |
-| `tencent` | 4 | `tencent` |
-| `bytedance-seed` | 3 | `bytedance` or `doubao` |
-| `inclusionai` | 3 | `antgroup` (to confirm) |
-| `sakana` | 3 | `sakana` |
-| `liquid` | 2 | `liquid` |
-| `stepfun` | 2 | `stepfun` |
-| `upstage` | 2 | `upstage` |
-| `baidu` | 2 | `baidu` |
-| `fireworks` | 1 | `fireworks` |
-| `ibm-granite` | 1 | `ibm` |
-| `perceptron` | 1 | `perceptron` |
-| `reflection` | 1 | `reflection` |
-| `rekaai` | 1 | `reka` |
-| `relace` | 1 | `relace` |
+| `openrouter` | 355 | `openrouter` |
+| `openai` | 47 | `openai` |
+| `anthropic` | 18 | `anthropic` |
+| `grok-subscription` | 11 | `grok` |
+| `openai-codex` | 10 | `openai` |
+| `moonshotai` | 6 | `moonshot` |
+| `kimi-coding` | 6 | `kimi` |
+| `xai` | 4 | `xai` |
+| `zai-coding-cn` | 4 | `zai` |
+| `deepseek` | 2 | `deepseek` |
 | `cursor` | 0 | `cursor` |
 
-The model counts include 11 `grok-subscription` models that only the full Pi config
-lists. An OpenRouter id that starts with `~` counts under the same maker.
+The `grok-subscription` models appear only with the full Pi config. The `cursor`
+provider is logged in but lists no models.
