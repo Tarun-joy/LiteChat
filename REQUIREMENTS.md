@@ -1,6 +1,6 @@
 # LiteChat requirements
 
-Status: ideation. No app code exists. Last updated 2026-11-30 (CST).
+Status: requirements complete. The build follows `PLAN.md`. Last updated 2026-11-30 (CST).
 
 LiteChat is a small native macOS chat app. It talks to models through the Pi
 installation on the same Mac and uses the Pi login for model access.
@@ -14,6 +14,8 @@ installation on the same Mac and uses the Pi login for model access.
 - The hotkey is a setting. The default is Option+Space.
 - When the window closes, the app stays in the Dock with no engine process.
 - Cmd-Q stops everything. No daemon, no login item, no menu bar helper.
+- The UI uses standard Apple components. Custom components are avoided as far as possible.
+- The chat title in the history is the first user message, cut short.
 
 ### Chat
 
@@ -83,7 +85,8 @@ installation on the same Mac and uses the Pi login for model access.
 
 - Source folder: `~/ClaudCode/LiteChat`.
 - Delivery: one DMG, for the owner's own Macs.
-- Apple Silicon only.
+- Apple Silicon only, on macOS 15 up to the latest macOS.
+- App data lives in `~/Library/Application Support/LiteChat/`.
 - Not notarized. On each other Mac, the user allows the first open in System Settings.
 - Prerequisite on each Mac: Node, Pi installed, Pi logged in.
 - LiteChat ships no credentials.

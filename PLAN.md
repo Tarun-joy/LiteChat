@@ -1,6 +1,6 @@
 # LiteChat build plan
 
-Status: draft for review. No app code exists. Last updated 2026-11-30 (CST).
+Status: approved on 2026-11-30 (CST). All steps are approved for build.
 
 This plan covers version 1 as defined in `REQUIREMENTS.md`.
 
@@ -52,7 +52,7 @@ and points to the newest file.
 | `AnswerView` | Split an answer into prose blocks and code blocks. Show the copy buttons. |
 | `SettingsView` | System prompt, theme, accent, hotkey. |
 
-## Choices to approve
+## Approved choices
 
 1. Build with Swift Package Manager and one small script that makes the `.app` and the
    DMG. No Xcode project file.
@@ -60,12 +60,14 @@ and points to the newest file.
 3. Answer rendering uses the Markdown support in macOS plus a small splitter for code
    blocks. Version 1 has no syntax colours in code blocks.
 4. The chat title is the first user message, cut short. No extra model call.
-5. The app targets macOS 15 or later. This is my assumption about your other Macs.
+5. The app targets macOS 15 up to the latest macOS.
 6. Data lives in `~/Library/Application Support/LiteChat/`: `sessions/` and
    `index.sqlite`.
 7. `pi` starts when the window opens and stops when the window closes.
 8. `pi` always runs with the lean flags, `--system-prompt` and `--append-system-prompt`.
 9. The app is not sandboxed, because it starts `pi` and `pi` reads `~/.pi`.
+10. The UI uses standard Apple components (SwiftUI and AppKit). Custom components are
+    avoided as far as possible.
 
 ## Steps
 
