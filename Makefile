@@ -10,6 +10,9 @@ app: build
 	mkdir -p dist/LiteChat.app/Contents/MacOS
 	cp "$$(swift build -c release --show-bin-path)/LiteChat" dist/LiteChat.app/Contents/MacOS/LiteChat
 	cp Info.plist dist/LiteChat.app/Contents/Info.plist
+	mkdir -p dist/LiteChat.app/Contents/Resources/Icons
+	cp Resources/Icons/*.svg dist/LiteChat.app/Contents/Resources/Icons/
+	cp ICONS-LICENSE dist/LiteChat.app/Contents/Resources/
 	codesign --force --sign - dist/LiteChat.app
 
 dmg: app

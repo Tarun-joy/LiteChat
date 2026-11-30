@@ -41,6 +41,10 @@ public final class EngineClient {
         self.log = DiagnosticLog(url: configuration.logFile)
     }
 
+    public func logIconDirectory(_ url: URL?) {
+        log.write("Icon directory: \(url?.absoluteString ?? "missing")")
+    }
+
     public func start() async throws {
         guard state != .starting, process == nil else { return }
         let run = UUID()

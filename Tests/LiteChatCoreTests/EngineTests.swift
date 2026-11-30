@@ -55,15 +55,57 @@ final class EngineTests: XCTestCase {
         }
     }
 
-    @MainActor func testLiveListModels() async throws {
+    @MainActor func testLiveChat() async throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["LITECHAT_LIVE"] == "1", "Set LITECHAT_LIVE=1 to run against Pi")
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         let client = EngineClient(configuration: .init(sessionDirectory: root.appending(path: "sessions")))
-        defer { client.stop(); try? FileManager.default.removeItem(at: root) }
-        try await client.start()
-        XCTAssertGreaterThan(client.models.count, 0)
+        let suite = "LiteChatTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let chat = ChatViewModel(engine: client, defaults: defaults)
+        defer { chat.close(); defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: root) }
+        await chat.start()
+        XCTAssertGreaterThan(chat.models.count, 0)
         XCTAssertEqual(client.state, .ready(modelCount: client.models.count))
-        client.stop()
+        let luna = try XCTUnwrap(chat.models.first { $0.id == "openai-codex/gpt-5.6-luna" })
+        await chat.selectModel(luna)
+        await chat.selectThinking("off")
+        chat.draft = "Reply with the numbers one through ten in words."
+        await chat.send()
+        var sawStream = false
+        try await waitUntil {
+            if chat.isRunning && !chat.streamingText.isEmpty { sawStream = true }
+            return !chat.isRunning
+        }
+        XCTAssertTrue(sawStream, "Expected streamed text before settlement")
+        XCTAssertTrue(chat.messages.contains { $0.role == .assistant && !$0.text.isEmpty })
+        XCTAssertFalse(chat.messages.contains { $0.role == .error })
+
+        let alternate = try XCTUnwrap(chat.models.first { $0.provider == luna.provider && $0.id != luna.id })
+        await chat.selectModel(alternate)
+        XCTAssertEqual(chat.selectedModel?.id, alternate.id)
+        XCTAssertEqual(defaults.string(forKey: "defaultModel"), alternate.id)
+        await chat.selectModel(luna)
+        XCTAssertTrue(chat.thinkingLevels.contains("low"))
+        await chat.selectThinking("low")
+        XCTAssertEqual(chat.thinkingLevel, "low")
+        await chat.selectThinking("off")
+        chat.draft = "Reply with ten animal names."
+        await chat.send()
+        XCTAssertTrue(chat.isRunning)
+        await chat.stop()
+        try await waitUntil { !chat.isRunning }
+        let state = try await client.command("get_state")
+        XCTAssertEqual(state?["isStreaming"], .bool(false))
+        XCTAssertFalse(chat.messages.contains { $0.role == .error })
+        chat.close()
         XCTAssertEqual(client.state, .stopped)
+    }
+
+    @MainActor private func waitUntil(_ condition: () -> Bool) async throws {
+        let deadline = ContinuousClock.now + .seconds(30)
+        while !condition() {
+            guard ContinuousClock.now < deadline else { throw EngineError.timedOut }
+            try await Task.sleep(for: .milliseconds(5))
+        }
     }
 }
