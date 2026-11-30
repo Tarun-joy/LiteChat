@@ -23,8 +23,8 @@ installation on the same Mac and uses the Pi login for model access.
 - Thinking level control for models that support it.
 - Edit and resend a message. Regenerate an answer.
 - System prompt: a short plain default, editable in settings.
-- Copy link: one action copies a link to the stored file of the current chat, so that
-  other tools can read the chat content directly from that file.
+- Copy link: one action copies the plain file path of the stored file of the current
+  chat, so that other tools can read the chat content directly from that file.
 - No export to a separate file.
 
 ### Output
@@ -54,8 +54,9 @@ installation on the same Mac and uses the Pi login for model access.
 
 ### Appearance
 
-- Custom themes that the user can configure.
-- An accent colour setting.
+- LiteChat has its own small theme picker in settings. It does not read Pi theme files.
+- LiteChat follows the macOS light and dark setting.
+- Each theme has a default accent colour. An accent colour setting overrides it.
 
 ### Engine
 
@@ -97,13 +98,10 @@ installation on the same Mac and uses the Pi login for model access.
 
 1. A future provider without an icon: what it shows. None exists today. Proposed: a
    neutral placeholder.
-2. Copy link format: a plain file path, a `file://` URL, or a `litechat://` link that
-   opens the chat in LiteChat. The stored file is Pi session JSONL, not plain prose.
-3. Theme format. Proposed: read Pi theme JSON files from `~/.pi/agent/themes/`, so
-   LiteChat adds no theme format of its own. Not yet checked: how well the Pi terminal
-   colour names fit a macOS window.
-4. Whether LiteChat follows the macOS light and dark setting.
-5. Not yet tested with `pi --mode rpc`: image attachments, edit and resend (`fork`),
+2. Themes: which themes ship in version 1, and whether each theme has a light and a
+   dark version. Proposed: a few built-in themes, each with a light and a dark version,
+   and no theme editor in version 1.
+3. Not yet tested with `pi --mode rpc`: image attachments, edit and resend (`fork`),
    and thinking level (`set_thinking_level`).
 
 ## Engine test, 2026-11-30
