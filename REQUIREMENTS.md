@@ -33,8 +33,24 @@ installation on the same Mac and uses the Pi login for model access.
 
 - Model access comes from Pi auth (`~/.pi/agent/auth.json`). LiteChat has no login of its own.
 - The model switcher lists all authenticated models, with a search field.
-- Each model shows the icon of its provider.
 - The user can switch models inside a chat.
+
+### Icons
+
+- Each model shows the icon of its maker, for example OpenAI, Anthropic or Google.
+- The icon follows the maker, not the route. `anthropic/...` through OpenRouter and the
+  direct `anthropic` provider show the same icon. LiteChat does not depend on OpenRouter
+  for icons.
+- The icons ship inside the app as SVG files. LiteChat loads no icon from the network.
+- Source: `@lobehub/icons-static-svg` (MIT licence for the package). The logos stay
+  trademarks of their owners, which matters only if LiteChat is ever published.
+- Coverage on 2026-11-30: 37 of 47 names have an icon, which covers 447 of 463 models.
+
+### Engine
+
+- LiteChat starts `pi --mode rpc` as a child process with lean flags.
+- Pi writes each chat as a JSONL file in an app-only session folder.
+- A SQLite file holds the history list and the FTS5 search index.
 
 ### History
 
@@ -68,12 +84,15 @@ installation on the same Mac and uses the Pi login for model access.
 
 ## Open
 
-1. Engine: `pi --mode rpc` or Pi Durable. See the test results below.
-2. Provider icons: where the icon set comes from, and what an unknown provider shows.
-3. OpenRouter models: show the OpenRouter icon, or the icon of the model maker.
-4. Extension providers: whether the switcher must list models that only a Pi extension provides.
-5. Export format.
-6. Hotkey key combination.
+1. Makers without an icon: what they show. Proposed: a neutral monogram. The 10 names
+   are `thinkingmachines`, `xiaomi`, `prism-ml`, `elorian`, `particle-ai`, `recursive`,
+   `ricursiveai`, `typesafe`, `kt` and `motif-technologies` (16 models).
+2. Extension providers: whether the switcher must list models that only a Pi extension
+   provides. Proposed: not in version 1.
+3. Export format. Proposed: one Markdown file, plus "copy whole chat".
+4. Hotkey key combination. Proposed: a setting, with Option+Space as the default.
+5. Not yet tested with `pi --mode rpc`: image attachments, edit and resend (`fork`),
+   and thinking level (`set_thinking_level`).
 
 ## Engine test, 2026-11-30
 
@@ -120,11 +139,50 @@ provider set that time, not the engine.
 - Three API-key providers failed for account reasons, not auth reasons: no balance,
   no plan, and a rate limit. An authenticated model is not always a usable model.
 
-### Recommendation
+### Decision
 
-Use `pi --mode rpc`. It needs no engine code, Pi keeps the tokens fresh, and every
-target Mac already has it. The cost is about 60 MB more memory while the window is
-open, and chats stored as JSONL with SQLite as the search index.
+`pi --mode rpc`, chosen on 2026-11-30. It needs no engine code, Pi keeps the tokens
+fresh, and every target Mac already has it. The cost is about 60 MB more memory while
+the window is open, and chats stored as JSONL with SQLite as the search index.
 
-Choose Pi Durable only if SQLite as the single chat store matters more than that
-extra code and risk.
+## Icon map, 2026-11-30
+
+Names come from the Pi provider list and from the maker prefix of each OpenRouter
+model id. Icon names are file names in `@lobehub/icons-static-svg` 1.107.0.
+
+| Name in Pi | Models | Icon |
+|---|---|---|
+| `openai`, `openai-codex` | 143 | `openai` |
+| `anthropic` | 44 | `anthropic` |
+| `google` | 40 | `google` or `gemini` |
+| `qwen` | 40 | `qwen` |
+| `deepseek` | 22 | `deepseek` |
+| `z-ai`, `zai-coding-cn` | 25 | `zai` |
+| `mistralai` | 18 | `mistral` |
+| `moonshotai`, `kimi-coding` | 20 | `moonshot` or `kimi` |
+| `x-ai`, `xai`, `grok-subscription` | 24 | `xai` or `grok` |
+| `meta`, `meta-llama` | 13 | `meta` |
+| `openrouter` | 6 | `openrouter` |
+| `aion-labs` | 5 | `aionlabs` |
+| `amazon` | 5 | `aws` or `nova` |
+| `cohere` | 5 | `cohere` |
+| `minimax` | 5 | `minimax` |
+| `nvidia` | 5 | `nvidia` |
+| `tencent` | 4 | `tencent` |
+| `bytedance-seed` | 3 | `bytedance` or `doubao` |
+| `inclusionai` | 3 | `antgroup` (to confirm) |
+| `sakana` | 3 | `sakana` |
+| `liquid` | 2 | `liquid` |
+| `stepfun` | 2 | `stepfun` |
+| `upstage` | 2 | `upstage` |
+| `baidu` | 2 | `baidu` |
+| `fireworks` | 1 | `fireworks` |
+| `ibm-granite` | 1 | `ibm` |
+| `perceptron` | 1 | `perceptron` |
+| `reflection` | 1 | `reflection` |
+| `rekaai` | 1 | `reka` |
+| `relace` | 1 | `relace` |
+| `cursor` | 0 | `cursor` |
+
+The model counts include 11 `grok-subscription` models that only the full Pi config
+lists. An OpenRouter id that starts with `~` counts under the same maker.
