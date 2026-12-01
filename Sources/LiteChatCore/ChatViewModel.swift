@@ -496,7 +496,7 @@ public final class ChatViewModel {
         let first = messages.first { $0.role == .user }
         guard first != nil || (allowEmpty && currentChat != nil) else { return }
         var chat = currentChat ?? HistoryChat(title: "New Chat", sessionPath: path, provider: model.provider, modelID: model.modelID)
-        if let first { chat.title = first.text.isEmpty ? "Image" : String(first.text.prefix(60)).replacingOccurrences(of: "\n", with: " ") }
+        if let first { chat.title = ChatTitle.from(firstUserMessage: first.text) }
         chat.sessionPath = path; chat.provider = model.provider; chat.modelID = model.modelID; chat.updated = Date()
         var texts = messages.filter { $0.role != .error }.map(\.text)
         if pendingPrompt, let completedAnswer, messages.last(where: { $0.role != .error })?.role == .user {

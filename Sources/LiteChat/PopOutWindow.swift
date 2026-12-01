@@ -6,12 +6,11 @@ struct PopOutView: View {
     @Bindable var chat: ChatViewModel
     let initialChat: HistoryChat
     let icons: URL?
-    @Binding var floating: Bool
     let restored: Bool
     let restoring: Bool
     let retry: () -> Void
     var body: some View {
-        PopOutLayout(row: chat.currentChat ?? initialChat, floating: $floating) {
+        PopOutLayout {
             if restored && chat.currentChat?.id == initialChat.id {
                 ChatConversation(chat: chat, icons: icons)
             } else {
@@ -27,35 +26,21 @@ struct PopOutView: View {
 }
 
 struct PopOutLayout<Conversation: View>: View {
-    let row: HistoryChat
-    @Binding var floating: Bool
     @ViewBuilder let conversation: Conversation
-    @Environment(\.chatColours) private var colours
     var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Color.clear.frame(width: 64, height: 1)
-                Spacer(minLength: 0)
-                if let tag = row.colour { Circle().fill(ChatColours.tag(tag)).frame(width: 8, height: 8) }
-                Text(row.title).font(.system(size: 14, weight: .semibold)).lineLimit(1)
-                Spacer(minLength: 0)
-                Button { floating.toggle() } label: {
-                    Image(systemName: "pin.fill").foregroundStyle(floating ? colours.accent : colours.secondary)
-                        .frame(width: 30, height: 26).background(floating ? colours.selection : .clear, in: RoundedRectangle(cornerRadius: 6))
-                }.buttonStyle(.plain).help("Float on Top").accessibilityLabel("Float on Top")
-            }.padding(.horizontal, 16).frame(height: 48)
-            conversation
-        }.chatAppearance()
+        conversation.chatAppearance()
     }
 }
 
-@MainActor @Observable final class PopOutController: NSObject, NSWindowDelegate {
+@MainActor @Observable final class PopOutController: NSObject, NSWindowDelegate, NSToolbarDelegate {
     let session: WindowSession
     let initialChat: HistoryChat
     private(set) var restored = false
     private(set) var restoring = true
     @ObservationIgnored private var isClosed = false
-    var floating: Bool { didSet { window.level = floating ? .floating : .normal; changed() } }
+    var floating: Bool { didSet { window.level = floating ? .floating : .normal; updateToolbar(); changed() } }
+    private static let titleItem = NSToolbarItem.Identifier("ChatTitle")
+    private static let pinItem = NSToolbarItem.Identifier("FloatOnTop")
     @ObservationIgnored let window: NSWindow
     @ObservationIgnored private let changed: () -> Void
     @ObservationIgnored private let closed: () -> Void
@@ -67,12 +52,58 @@ struct PopOutLayout<Conversation: View>: View {
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 640), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
         super.init()
         window.title = chat.title; window.titleVisibility = .hidden; window.titlebarAppearsTransparent = true
+        window.titlebarSeparatorStyle = .none
+        window.toolbarStyle = .unified
+        let toolbar = NSToolbar(identifier: "PopOutToolbar")
+        toolbar.delegate = self
+        toolbar.displayMode = .iconOnly
+        toolbar.centeredItemIdentifiers = [Self.titleItem]
+        window.toolbar = toolbar
         window.isMovableByWindowBackground = true; window.isReleasedWhenClosed = false; window.contentMinSize = NSSize(width: 360, height: 320)
         window.level = floating ? .floating : .normal
         window.contentView = NSHostingView(rootView: PopOutHost(controller: self, settings: settings, icons: icons, models: models))
         if let frame = placement?.frame, NSScreen.screens.contains(where: { $0.visibleFrame.intersects(frame) }) { window.setFrame(frame, display: false) }
         else { window.center() }
         window.delegate = self
+    }
+    func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
+        [Self.titleItem, .flexibleSpace, Self.pinItem]
+    }
+    func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
+        toolbarDefaultItemIdentifiers(toolbar)
+    }
+    func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier identifier: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
+        let item = NSToolbarItem(itemIdentifier: identifier)
+        if identifier == Self.titleItem {
+            item.label = "Chat Title"
+            item.view = titleView(session.chat.currentChat ?? initialChat)
+            item.visibilityPriority = .high
+        } else if identifier == Self.pinItem {
+            item.label = "Float on Top"
+            item.toolTip = "Float on Top"
+            item.image = NSImage(systemSymbolName: floating ? "pin.fill" : "pin", accessibilityDescription: "Float on Top")
+            item.target = self
+            item.action = #selector(toggleFloating)
+            item.visibilityPriority = .user
+        } else { return nil }
+        return item
+    }
+    private func titleView(_ row: HistoryChat) -> NSView {
+        NSHostingView(rootView: HStack(spacing: 6) {
+            if let colour = row.colour { Circle().fill(ChatColours.tag(colour)).frame(width: 8, height: 8) }
+            Text(row.title).font(.system(size: 14, weight: .semibold)).lineLimit(1)
+        }.frame(maxWidth: 250).fixedSize(horizontal: false, vertical: true))
+    }
+    @objc private func toggleFloating() { floating.toggle() }
+    func updateToolbar() {
+        let row = session.chat.currentChat ?? initialChat
+        window.title = row.title
+        for item in window.toolbar?.items ?? [] {
+            if item.itemIdentifier == Self.titleItem { item.view = titleView(row) }
+            if item.itemIdentifier == Self.pinItem {
+                item.image = NSImage(systemSymbolName: floating ? "pin.fill" : "pin", accessibilityDescription: "Float on Top")
+            }
+        }
     }
     var placement: PopOutPlacement { .init(chatID: initialChat.id, frame: window.frame, floating: floating) }
     func show() { window.makeKeyAndOrderFront(nil) }
@@ -111,9 +142,10 @@ private struct PopOutHost: View {
     let models: ([ChatModel]) -> Void
     var body: some View {
         let chat = controller.session.chat
-        PopOutView(chat: chat, initialChat: controller.initialChat, icons: icons, floating: $controller.floating, restored: controller.restored, restoring: controller.restoring, retry: { Task { _ = await controller.restore(); models(chat.models) } })
+        PopOutView(chat: chat, initialChat: controller.initialChat, icons: icons, restored: controller.restored, restoring: controller.restoring, retry: { Task { _ = await controller.restore(); models(chat.models) } })
             .frame(minWidth: 360, minHeight: 320)
             .chatSettingsAppearance(settings)
+            .onChange(of: chat.currentChat) { controller.updateToolbar() }
             .onChange(of: controller.restored) { if controller.restored { models(chat.models) } }
             .onChange(of: chat.models) { if !chat.models.isEmpty { models(chat.models) } }
             .onChange(of: chat.history) { controller.historyDidChange() }

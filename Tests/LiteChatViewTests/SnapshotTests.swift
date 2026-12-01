@@ -100,7 +100,7 @@ final class SnapshotTests: XCTestCase {
         }
         let messages = [ChatMessage(role: .user, text: row.title), ChatMessage(role: .assistant, text: "## Convert a photo without losing the original\n\nOpen the HEIF image in Preview. Choose File → Export and select JPEG to save a copy beside the original.\n\n```sh\nsips -s format jpeg harbour.heic --out harbour.jpg\n```" )]
         for (width, height) in [(520.0, 640.0), (380.0, 420.0)] {
-            let view = PopOutLayout(row: row, floating: .constant(true)) {
+            let view = PopOutLayout {
                 ConversationView(messages: messages, running: false, streaming: "", canChange: true, greeting: "Good evening", startupError: nil, starting: false, edit: { _, _ in }, regenerate: {}) {
                     ComposerView(draft: .constant(""), attachments: [], model: model, models: [model], thinking: "high", thinkingLevels: ["off", "high"], running: false, stopping: false, canSend: true, canChange: true, icons: icons, send: {}, stop: {}, attachFile: { _ in }, addImage: { _ in }, removeAttachment: { _ in }, selectModel: { _ in }, selectThinking: { _ in })
                 }

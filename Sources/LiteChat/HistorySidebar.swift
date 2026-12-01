@@ -12,28 +12,11 @@ struct HistorySidebar: View {
     let colour: (HistoryChat, ChatColour?) -> Void
     let delete: (HistoryChat) -> Void
     var popOut: ((HistoryChat) -> Void)? = nil
-    @State private var searching = false
-    @FocusState private var searchFocused: Bool
 
     var body: some View {
         List(selection: selection) {
             Button("New", systemImage: "plus", action: newChat)
                 .buttonStyle(.plain).disabled(!canChange).selectionDisabled()
-            Group {
-                if searching || !search.isEmpty {
-                    HStack {
-                        Image(systemName: "magnifyingglass")
-                        TextField("Search", text: $search).focused($searchFocused)
-                        Button("Clear", systemImage: "xmark.circle.fill") {
-                            search = ""; searching = false; searchFocused = false
-                        }.labelStyle(.iconOnly).buttonStyle(.plain)
-                    }
-                } else {
-                    Button("Search", systemImage: "magnifyingglass") {
-                        searching = true; searchFocused = true
-                    }.buttonStyle(.plain)
-                }
-            }.selectionDisabled()
             section("Pinned", rows: sections.pinned)
             section("Recents", rows: sections.recents)
         }

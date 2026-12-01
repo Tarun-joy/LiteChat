@@ -1,5 +1,14 @@
 import Foundation
 
+public enum ChatTitle {
+    public static func from(firstUserMessage text: String) -> String {
+        let line = text.split(whereSeparator: \.isNewline)
+            .lazy.map { $0.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+            .first { !$0.isEmpty } ?? "Image"
+        return line.count > 60 ? String(line.prefix(59)).trimmingCharacters(in: .whitespaces) + "…" : line
+    }
+}
+
 public enum ChatGreeting {
     public static func text(hour: Int) -> String {
         switch hour {

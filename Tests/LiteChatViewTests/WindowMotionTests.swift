@@ -35,6 +35,13 @@ final class WindowMotionTests: XCTestCase {
             persistence.save([controller.placement])
         }, closed: {}, historyChanged: {}, models: { _ in })
         defer { controller.window.close(); controller = nil }
+        let toolbar = try XCTUnwrap(controller.window.toolbar)
+        XCTAssertEqual(controller.window.title, row.title)
+        XCTAssertEqual(controller.window.toolbarStyle, .unified)
+        XCTAssertEqual(controller.window.titlebarSeparatorStyle, .none)
+        XCTAssertTrue(toolbar.items.contains { $0.itemIdentifier.rawValue == "ChatTitle" })
+        let pin = try XCTUnwrap(toolbar.items.first { $0.itemIdentifier.rawValue == "FloatOnTop" })
+        XCTAssertEqual(pin.label, "Float on Top")
         let start = controller.window.frame.origin
         for i in 1...120 {
             controller.window.setFrameOrigin(NSPoint(x: start.x + CGFloat(i % 40), y: start.y))

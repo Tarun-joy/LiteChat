@@ -17,7 +17,9 @@ installation on the same Mac and uses the Pi login for model access.
 - When the window closes, the app stays in the Dock with no engine process.
 - Cmd-Q stops everything. No daemon, no login item, no menu bar helper.
 - The UI uses standard Apple components. Custom components are avoided as far as possible.
-- The chat title in the history is the first user message, cut short.
+- Chat titles everywhere use the first non-empty line of the first user message,
+  with whitespace collapsed, trimmed, and truncated to 60 characters including an
+  ellipsis when needed. Image-only chats use `Image`.
 
 ### Chat
 
@@ -83,16 +85,21 @@ The look and feel follow the Claude macOS app. The design brief is `DESIGN.md`.
 
 - Standard SwiftUI controls, arranged and styled to match the Claude look. No
   custom-drawn controls.
-- Sidebar: "New" and "Search" rows at the top, a "Pinned" section, and a "Recents"
-  section with plain chat titles. Each row has a "..." menu on hover.
+- Sidebar: native sidebar search field (FTS5; Cmd+F focuses, Esc clears), then a
+  "New" row, a "Pinned" section, and a "Recents" section with plain chat titles.
+  Each chat row has a "..." menu on hover.
 - Sidebar rows show hover and selection only as a soft background highlight, like a
   standard macOS source list. No vertical bar or strip on any row.
 - The sidebar is the system sidebar (`NavigationSplitView` with a `.sidebar` list): on
   macOS 26 and later, Apple's floating Liquid Glass sidebar; on macOS 15, the standard
   sidebar material. No custom sidebar background, margins or dividers. The toolbar is
-  the system toolbar with no custom background.
+  the system unified toolbar with a transparent detail background, no divider, and
+  a plain sidebar toggle on macOS 26+. The conversation colour continues up to the
+  window's top edge.
 - Pinned chats: a chat can be pinned and unpinned.
-- Header: the chat title on the left, and "Copy link" on the right.
+- Header: the chat title and "Copy Link" in the system toolbar, not a separate band.
+- Copy buttons for code, tree, answer and the toolbar link show `Copied` with a
+  checkmark for about 1.5 seconds after copying, then restore their original label.
 - Empty chat: a short time-based greeting with the LiteChat mark, and the composer in
   the centre. The composer moves to the bottom after the first message.
 - Composer: a rounded card. Return sends, Shift+Return makes a new line. A "+" button
@@ -174,7 +181,9 @@ The look and feel follow the Claude macOS app. The design brief is `DESIGN.md`.
 - A chat is open in at most one window at a time.
 - Option per window: float on top of other apps.
 - Colour tag per chat, shown as a small dot: before the title in the history list, and
-  before the title of the pop-out window. No colour strip anywhere.
+  before the title of the pop-out window. The pop-out title, dot, and float-on-top
+  pin are in the native unified toolbar beside the traffic lights, over the same
+  seamless conversation surface. No colour strip anywhere.
 - Pop-out windows reopen where they were when LiteChat starts again.
 
 ### Speed and resources

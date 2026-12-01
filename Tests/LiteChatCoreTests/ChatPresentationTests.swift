@@ -2,6 +2,13 @@ import XCTest
 @testable import LiteChatCore
 
 final class ChatPresentationTests: XCTestCase {
+    func testTitleUsesFirstNonEmptyLineAndCollapsesWhitespace() {
+        XCTAssertEqual(ChatTitle.from(firstUserMessage: "\n \t\r\n  give   this\tto me to copy  \n{  | |"), "give this to me to copy")
+        XCTAssertEqual(ChatTitle.from(firstUserMessage: " \n\t"), "Image")
+        XCTAssertEqual(ChatTitle.from(firstUserMessage: String(repeating: "é", count: 60)), String(repeating: "é", count: 60))
+        XCTAssertEqual(ChatTitle.from(firstUserMessage: String(repeating: "👩‍💻", count: 61)), String(repeating: "👩‍💻", count: 59) + "…")
+    }
+
     func testGreetingBoundaries() {
         for hour in 0..<24 {
             let expected = hour < 5 || hour >= 22 ? "Late night thoughts" : hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening"

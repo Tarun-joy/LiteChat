@@ -5,41 +5,59 @@ import LiteChatCore
 struct MainChatLayout<Sidebar: View, Conversation: View>: View {
     let title: String?
     let copyLink: (() -> Void)?
+    var search: Binding<String> = .constant("")
     @ViewBuilder let sidebar: Sidebar
     @ViewBuilder let conversation: Conversation
     @State private var visibility: NavigationSplitViewVisibility = .all
     @State private var sizing = MainSplitSizing()
+    @FocusState private var searchFocused: Bool
     @Environment(\.chatColours) private var colours
 
     var body: some View {
         NavigationSplitView(columnVisibility: $visibility) {
             sidebar.navigationSplitViewColumnWidth(260)
+                .toolbar(removing: .sidebarToggle)
         } detail: {
-            conversation
-                .frame(minWidth: 480)
-                .font(.system(size: 14, weight: .regular))
-                .foregroundStyle(colours.text)
-                .tint(colours.accent)
-                .background {
-                    if #available(macOS 26, *) {
-                        // Extend only the background, not the interactive conversation,
-                        // underneath the system's floating sidebar and toolbar.
-                        colours.window.backgroundExtensionEffect()
-                    } else {
-                        colours.window
+            ZStack {
+                if #available(macOS 26, *) {
+                    colours.window.backgroundExtensionEffect()
+                } else {
+                    colours.window.ignoresSafeArea()
+                }
+                conversation
+                    .font(.system(size: 14, weight: .regular))
+                    .foregroundStyle(colours.text)
+                    .tint(colours.accent)
+            }
+            .frame(minWidth: 480)
+            .navigationTitle(title ?? "")
+            .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+            .toolbar {
+                if let copyLink {
+                    ToolbarItem(placement: .primaryAction) {
+                        CopyFeedbackButton(title: "Copy Link", systemImage: "link", action: copyLink)
+                            .labelStyle(.titleAndIcon).help("Copy Link")
+                            .id(title)
                     }
                 }
-                .navigationTitle(title ?? "")
-                .toolbar {
-                    if let copyLink {
-                        ToolbarItem(placement: .primaryAction) {
-                            Button("Copy Link", systemImage: "link", action: copyLink)
-                                .labelStyle(.iconOnly).help("Copy Link")
-                        }
-                    }
-                }
+            }
         }
-        .navigationSplitViewStyle(.balanced)
+        .toolbar {
+            if #available(macOS 26, *) {
+                ToolbarItem(placement: .navigation) { sidebarToggle }
+                    .sharedBackgroundVisibility(.hidden)
+            } else {
+                ToolbarItem(placement: .navigation) { sidebarToggle }
+            }
+        }
+        .searchable(text: search, placement: .sidebar, prompt: "Search")
+        .searchFocused($searchFocused)
+        .onKeyPress(.escape) {
+            guard searchFocused || !search.wrappedValue.isEmpty else { return .ignored }
+            search.wrappedValue = ""
+            searchFocused = false
+            return .handled
+        }
         .onGeometryChange(for: Bool.self, of: { $0.size.width < 760 }) { narrow in
             visibility = narrow ? .detailOnly : .all
         }
@@ -47,6 +65,12 @@ struct MainChatLayout<Sidebar: View, Conversation: View>: View {
             if value != .detailOnly, !sizing.makeRoomForSidebar() { visibility = .detailOnly }
         }
         .background(MainWindowReader { sizing.window = $0 })
+    }
+
+    private var sidebarToggle: some View {
+        Button("Toggle Sidebar", systemImage: "sidebar.left") {
+            visibility = visibility == .detailOnly ? .all : .detailOnly
+        }.help("Toggle Sidebar")
     }
 }
 
@@ -76,7 +100,7 @@ struct ChatView: View {
     var openHistory: ((HistoryChat) -> Void)? = nil
 
     var body: some View {
-        MainChatLayout(title: chat.currentChat?.title, copyLink: chat.currentChat.map { row in { copyToPasteboard(row.sessionPath) } }) {
+        MainChatLayout(title: chat.currentChat?.title, copyLink: chat.currentChat.map { row in { copyToPasteboard(row.sessionPath) } }, search: $chat.search) {
             HistorySidebar(sections: chat.historySections, selectedID: chat.currentChat?.id, search: $chat.search,
                            canChange: chat.canChange && !chat.inputLocked, newChat: { Task { await chat.newChat() } },
                            openChat: { row in if let openHistory { openHistory(row) } else { Task { await chat.openChat(row) } } },

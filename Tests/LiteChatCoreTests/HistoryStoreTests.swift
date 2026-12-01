@@ -17,6 +17,7 @@ final class HistoryStoreTests: XCTestCase {
                 CREATE TABLE chats (id TEXT PRIMARY KEY, title TEXT NOT NULL, path TEXT NOT NULL, provider TEXT NOT NULL, model TEXT NOT NULL, created REAL NOT NULL, updated REAL NOT NULL);
                 CREATE VIRTUAL TABLE search USING fts5(chat_id UNINDEXED, body);
                 INSERT INTO chats VALUES ('\(id.uuidString)', 'Original', '/saved.jsonl', 'p', 'm', 100, 200);
+                INSERT INTO search VALUES ('\(id.uuidString)', 'Original');
                 INSERT INTO search VALUES ('\(id.uuidString)', 'apple river');
                 """
             XCTAssertEqual(sqlite3_exec(db, sql, nil, nil, nil), SQLITE_OK)

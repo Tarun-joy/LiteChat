@@ -27,8 +27,9 @@ bubble shape in the accent colour. Do not use the Claude sparkle.
   `List` in `.sidebar` style. On macOS 26 and later this is Apple's floating Liquid
   Glass sidebar, inset from the window edges. On macOS 15 it is the standard sidebar
   material. LiteChat draws no custom sidebar fill, inset or divider.
-- Toolbar: the system unified toolbar, with no custom background band and no hard
-  divider under it.
+- Toolbar: the system unified toolbar, with the conversation colour extending to the
+  window's top edge, no custom background band and no divider. On macOS 26 and later
+  the sidebar toggle has no shared glass button background.
 - Conversation column and composer: centred, maximum 720 wide.
 - Pop-out window: 520 x 640, no sidebar. Minimum 360 x 320.
 - Settings window: 520 wide, standard macOS Settings with tabs. Minimum 460 x 360.
@@ -59,10 +60,13 @@ Dark mode first. Light mode uses matching light greys.
 
 ## UI text (use exactly these strings)
 
-- Sidebar: `New`, `Search`, `Pinned`, `Recents`.
+- Sidebar: native sidebar search field (`Search`), then `New`, `Pinned`, `Recents`.
+  Cmd+F focuses search; Esc clears it.
 - Row menu: `Pin`, `Unpin`, `Open in New Window`, `Copy Link`, `Colour`, `Delete`.
 - Colour submenu: `None`, `Yellow`, `Green`, `Blue`, `Pink`, `Purple`, `Grey`.
-- Header: chat title, `Copy Link` (icon `link`, with the text on hover).
+- Header: chat title, `Copy Link` (icon `link`), in the unified toolbar.
+- Chat titles everywhere: first non-empty line of the first user message, whitespace
+  collapsed and trimmed, at most 60 characters including a truncation ellipsis.
 - Sidebar rows: system hover and selection styling. No vertical bar or strip.
   A chat with a colour shows an 8 pt dot before its title.
 - Quick bar: placeholder `Ask anything`, chat menu label `New Chat` (items: `New Chat`,
@@ -79,10 +83,13 @@ Dark mode first. Light mode uses matching light greys.
 - User message action on hover: `Edit`.
 - Edit state: the bubble becomes an editor with `Cancel` and `Send`.
 - Code block header: language name on the left, `Copy` on the right.
+- Copy buttons (code, tree, answer and header link): `Copied` with a `checkmark`
+  icon for about 1.5 seconds, then the original label and icon.
 - Running state: the send button becomes a stop button. `Thinking…` in `secondary`
   before the first text.
 - Pop-out window title bar: a small colour dot (8 pt) before the chat title, and a pin
-  toggle with help text `Float on Top`. No colour strip or tinted bar on the window.
+  toggle with help text `Float on Top`, both in the native traffic-light toolbar row.
+  No colour strip, tinted bar or second header row.
   A chat with colour `None` shows no dot.
 - Errors:
   - Pi missing: title `Pi is not installed`, body

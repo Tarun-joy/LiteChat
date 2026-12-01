@@ -44,6 +44,23 @@ public final class HistoryStore {
                 try execute("ALTER TABLE chats ADD COLUMN colour TEXT")
                 try execute("PRAGMA user_version = 1")
             }
+            if version < 2 {
+                // Recover the original first line from the existing per-message index,
+                // since older stored titles replaced newlines with spaces.
+                var titles: [(String, String)] = []
+                try statement("SELECT id, (SELECT body FROM search WHERE chat_id=chats.id ORDER BY rowid LIMIT 1) FROM chats") { stmt in
+                    var status = sqlite3_step(stmt)
+                    while status == SQLITE_ROW {
+                        if let id = sqlite3_column_text(stmt, 0), let body = sqlite3_column_text(stmt, 1) {
+                            titles.append((String(cString: id), ChatTitle.from(firstUserMessage: String(cString: body))))
+                        }
+                        status = sqlite3_step(stmt)
+                    }
+                    guard status == SQLITE_DONE else { throw Failure() }
+                }
+                for (id, title) in titles { try execute("UPDATE chats SET title=? WHERE id=?", [title, id]) }
+                try execute("PRAGMA user_version = 2")
+            }
         }
     }
     deinit { sqlite3_close(db) }

@@ -94,7 +94,30 @@ struct CopyButton: View {
     let text: String
     @Environment(\.chatColours) private var colours
     var body: some View {
-        Button { copyToPasteboard(text) } label: { Label("Copy", systemImage: "doc.on.doc") }
+        CopyFeedbackButton(title: "Copy", systemImage: "doc.on.doc") { copyToPasteboard(text) }
             .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(colours.secondary)
+    }
+}
+
+struct CopyFeedbackButton: View {
+    let title: String
+    let systemImage: String
+    let action: () -> Void
+    @State private var copied = false
+    @State private var reset: Task<Void, Never>?
+
+    var body: some View {
+        Button {
+            action()
+            reset?.cancel()
+            copied = true
+            reset = Task {
+                do { try await Task.sleep(for: .milliseconds(1500)) } catch { return }
+                copied = false
+            }
+        } label: {
+            Label(copied ? "Copied" : title, systemImage: copied ? "checkmark" : systemImage)
+        }
+        .onDisappear { reset?.cancel(); copied = false }
     }
 }
