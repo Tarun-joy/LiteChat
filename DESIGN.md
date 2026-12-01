@@ -88,8 +88,13 @@ Text and secondary text meet WCAG AA (4.5:1) on window and surface in all palett
 - Sidebar bottom right: plain secondary `gearshape` button with help `Settings`.
   Menu sections: `Theme` (`System`, `Light`, `Dark`, `Ember`, `Paper`, `Midnight`, `Forest`, `Sand`, `Rose`), `Accent Colour` (`Default`,
   `Orange`, `Blue`, `Purple`, `Pink`, `Green`, `Graphite`; `Custom` if a different
-  colour is set). Current choices have checkmarks. Theme and accent choices in this menu and Settings use non-template 14 × 14 pt rounded-square tiles (3 pt radius, no border): themes fill with the window colour and an accent inner square; accents fill solid with the accent colour. After a divider, `Settings…` opens the full Settings window. Both menus
-  share the Settings window's appearance values.
+  colour is set). The gear opens an AppKit `NSMenu` with original-colour item images
+  and native checkmarks on current choices. Theme and accent choices in this menu and
+  Settings use non-template 14 × 14 pt rounded-square tiles (3 pt radius, no border or
+  inner square): themes split diagonally, full bleed, with the window colour in the
+  top-left half and accent in the bottom-right half. System splits Light and Dark
+  window colours. Accent tiles use one solid fill. After a divider, `Settings…` opens
+  the full Settings window. The menu shares its appearance values with Settings.
 - Colour submenu: `None`, `Yellow`, `Green`, `Blue`, `Pink`, `Purple`, `Grey`.
 - Header: chat title, icon-only `link` button with help `Copy Link`, in the unified toolbar without a bubble.
 - Chat titles default to the first non-empty line of the first user message, whitespace
@@ -107,9 +112,10 @@ Text and secondary text meet WCAG AA (4.5:1) on window and surface in all palett
   with a scrollbar. Buttons stay on the bottom row. Attachment chips sit above the
   input inside the card. Same rule in the empty state, conversation, pop-out and quick
   bar. Return sends; Shift+Return adds a line; image paste and drop are supported.
-- The composer's `+` opens a native menu beneath the button: `Attach Files…` (paperclip,
-  Cmd+U, also available with the menu closed), a divider, `Tools` (wrench.and.screwdriver,
-  toggle with a checkmark), and `Permission` (lock, submenu with `Read only` and
+- The composer's `+` opens an AppKit `NSMenu` beneath the button with item images:
+  `Attach Files…` (paperclip, Cmd+U, also available with the menu closed), a divider,
+  `Tools` (wrench.and.screwdriver, a padded native `NSSwitch` row), and `Permission`
+  (lock, submenu with `Read only` and
   `Read & write`, checkmark on the current choice). The submenu is disabled while
   Tools is off. Both mode controls are disabled while an answer
   or session change is running. New chats have Tools off; the initial permission

@@ -96,7 +96,8 @@ struct ComposerView: View {
     }
 }
 
-struct ComposerToolsMenu: View {
+/// AppKit preserves menu item artwork and allows a real switch in the Tools row.
+struct ComposerToolsMenu: NSViewRepresentable {
     let tools: ChatTools
     let canChange: Bool
     let attach: () -> Void
@@ -104,32 +105,119 @@ struct ComposerToolsMenu: View {
 
     @Environment(\.chatColours) private var colours
 
-    var body: some View {
-        Menu {
-            Button("Attach Files…", systemImage: "paperclip", action: attach)
-                .keyboardShortcut("u", modifiers: .command)
-            Divider()
-            Toggle(isOn: Binding(get: { tools.enabled }, set: {
-                selectTools(ChatTools(enabled: $0, permission: tools.permission))
-            })) {
-                Label("Tools", systemImage: "wrench.and.screwdriver")
-            }.disabled(!canChange)
-            Picker(selection: Binding(get: { tools.permission }, set: {
-                selectTools(ChatTools(enabled: tools.enabled, permission: $0))
-            })) {
-                Text("Read only").tag(ToolPermission.readOnly)
-                Text("Read & write").tag(ToolPermission.readWrite)
-            } label: {
-                Label("Permission", systemImage: "lock")
-            }.pickerStyle(.menu).disabled(!canChange || !tools.enabled)
-        } label: {
-            Image(systemName: "plus").font(.system(size: 17)).foregroundStyle(colours.secondary)
-        }
-        .labelStyle(.titleAndIcon)
-        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-        .tint(colours.secondary)
-        .accessibilityLabel("Attach files and tools")
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+    func makeNSView(context: Context) -> NSButton {
+        let button = AttachmentMenuButton()
+        button.image = NSImage(systemSymbolName: "plus", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 17, weight: .regular))
+        button.imagePosition = .imageOnly
+        button.isBordered = false
+        button.target = context.coordinator
+        button.action = #selector(Coordinator.show(_:))
+        button.setAccessibilityLabel("Attach files and tools")
+        return button
     }
+    func updateNSView(_ button: NSButton, context: Context) {
+        context.coordinator.parent = self
+        button.contentTintColor = NSColor(colours.secondary)
+        (button as? AttachmentMenuButton)?.attach = attach
+    }
+
+    @MainActor final class Coordinator: NSObject {
+        var parent: ComposerToolsMenu
+        init(_ parent: ComposerToolsMenu) { self.parent = parent }
+
+        func menu() -> NSMenu {
+            let menu = NSMenu()
+            menu.autoenablesItems = false
+            let attach = NSMenuItem(title: "Attach Files…", action: #selector(attachFiles), keyEquivalent: "u")
+            attach.target = self
+            attach.keyEquivalentModifierMask = .command
+            attach.image = NSImage(systemSymbolName: "paperclip", accessibilityDescription: nil)
+            menu.addItem(attach)
+            menu.addItem(.separator())
+
+            let tools = NSMenuItem(title: "Tools", action: nil, keyEquivalent: "")
+            tools.image = NSImage(systemSymbolName: "wrench.and.screwdriver", accessibilityDescription: nil)
+            tools.isEnabled = parent.canChange
+            tools.view = ToolsMenuRow(image: tools.image!, enabled: parent.canChange, isOn: parent.tools.enabled) { [weak self, weak menu] isOn in
+                menu?.cancelTracking()
+                guard let self, parent.canChange else { return }
+                parent.selectTools(ChatTools(enabled: isOn, permission: parent.tools.permission))
+            }
+            menu.addItem(tools)
+
+            let permission = NSMenuItem(title: "Permission", action: nil, keyEquivalent: "")
+            permission.image = NSImage(systemSymbolName: "lock", accessibilityDescription: nil)
+            let enabled = parent.canChange && parent.tools.enabled
+            let submenu = NSMenu(title: "Permission")
+            submenu.autoenablesItems = false
+            for (title, choice) in [("Read only", ToolPermission.readOnly), ("Read & write", .readWrite)] {
+                let item = NSMenuItem(title: title, action: #selector(selectPermission(_:)), keyEquivalent: "")
+                item.target = self
+                item.representedObject = choice.rawValue
+                item.state = parent.tools.permission == choice ? .on : .off
+                item.isEnabled = enabled
+                submenu.addItem(item)
+            }
+            permission.submenu = submenu
+            permission.isEnabled = enabled
+            menu.addItem(permission)
+            return menu
+        }
+        @objc func show(_ sender: NSButton) { menu().popUp(positioning: nil, at: .zero, in: sender) }
+        @objc func attachFiles() { parent.attach() }
+        @objc func selectPermission(_ item: NSMenuItem) {
+            guard parent.canChange, parent.tools.enabled, let raw = item.representedObject as? String,
+                  let choice = ToolPermission(rawValue: raw) else { return }
+            parent.selectTools(ChatTools(enabled: parent.tools.enabled, permission: choice))
+        }
+    }
+}
+
+/// The menu is built on demand, so route Cmd+U to Attach even when it is closed.
+private final class AttachmentMenuButton: NSButton {
+    var attach: (() -> Void)?
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if window?.isKeyWindow == true, event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
+           event.charactersIgnoringModifiers == "u", let attach {
+            attach()
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+}
+
+private final class ToolsMenuRow: NSView {
+    let changed: (Bool) -> Void
+
+    init(image: NSImage, enabled: Bool, isOn: Bool, changed: @escaping (Bool) -> Void) {
+        self.changed = changed
+        super.init(frame: NSRect(x: 0, y: 0, width: 184, height: 26))
+        let icon = NSImageView(image: image)
+        icon.frame = NSRect(x: 22, y: 4, width: 18, height: 18)
+        icon.contentTintColor = enabled ? .labelColor : .disabledControlTextColor
+        addSubview(icon)
+        let label = NSTextField(labelWithString: "Tools")
+        label.font = .menuFont(ofSize: 0)
+        label.textColor = enabled ? .labelColor : .disabledControlTextColor
+        label.sizeToFit()
+        label.frame.origin = NSPoint(x: 46, y: (bounds.height - label.frame.height) / 2)
+        addSubview(label)
+        let toggle = NSSwitch()
+        toggle.controlSize = .small
+        toggle.sizeToFit()
+        toggle.frame.origin = NSPoint(x: bounds.width - toggle.frame.width - 12, y: (bounds.height - toggle.frame.height) / 2)
+        toggle.autoresizingMask = [.minXMargin]
+        toggle.state = isOn ? .on : .off
+        toggle.isEnabled = enabled
+        toggle.setAccessibilityLabel("Tools")
+        toggle.target = self
+        toggle.action = #selector(toggleChanged(_:))
+        addSubview(toggle)
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    @objc private func toggleChanged(_ sender: NSSwitch) { changed(sender.state == .on) }
 }
 
 struct DroppedImage: Transferable {

@@ -14,20 +14,32 @@ extension ChatSettings {
 
 /// Raster artwork, not a symbol configuration: native menus otherwise tint swatches.
 @MainActor enum AppearanceTile {
-    static func theme(_ theme: ChatTheme, dark: Bool) -> NSImage {
-        let palette = ThemePalette.resolve(theme, systemDark: dark)
-        return image(background: palette.window, accent: palette.accent)
+    static func theme(_ theme: ChatTheme) -> NSImage {
+        if theme == .system {
+            return image(background: ThemePalette.resolve(.light, systemDark: false).window,
+                         diagonal: ThemePalette.resolve(.dark, systemDark: true).window)
+        }
+        let palette = ThemePalette.resolve(theme, systemDark: false)
+        return image(background: palette.window, diagonal: palette.accent)
     }
 
-    static func image(background: UInt32, accent: UInt32? = nil) -> NSImage {
+    static func image(background: UInt32, diagonal: UInt32? = nil) -> NSImage {
         let size = NSSize(width: 14, height: 14)
         let image = NSImage(size: size)
         image.lockFocus()
+        let outline = NSBezierPath(roundedRect: NSRect(origin: .zero, size: size), xRadius: 3, yRadius: 3)
         NSColor(ChatColours.rgb(background)).setFill()
-        NSBezierPath(roundedRect: NSRect(origin: .zero, size: size), xRadius: 3, yRadius: 3).fill()
-        if let accent {
-            NSColor(ChatColours.rgb(accent)).setFill()
-            NSBezierPath(roundedRect: NSRect(x: 3, y: 3, width: 8, height: 8), xRadius: 1, yRadius: 1).fill()
+        outline.fill()
+        if let diagonal {
+            outline.addClip()
+            NSColor(ChatColours.rgb(diagonal)).setFill()
+            // AppKit's image coordinates start at the bottom-left.
+            let half = NSBezierPath()
+            half.move(to: .zero)
+            half.line(to: NSPoint(x: size.width, y: 0))
+            half.line(to: NSPoint(x: size.width, y: size.height))
+            half.close()
+            half.fill()
         }
         image.unlockFocus()
         image.isTemplate = false
@@ -73,7 +85,7 @@ struct AppearanceMenuButton: NSViewRepresentable {
             for theme in ChatTheme.allCases {
                 let item = NSMenuItem(title: theme.rawValue, action: #selector(selectTheme(_:)), keyEquivalent: "")
                 item.target = self; item.representedObject = theme.rawValue
-                item.image = AppearanceTile.theme(theme, dark: parent.dark)
+                item.image = AppearanceTile.theme(theme)
                 item.state = parent.settings.theme == theme ? .on : .off
                 menu.addItem(item)
             }
@@ -91,7 +103,9 @@ struct AppearanceMenuButton: NSViewRepresentable {
             }
             menu.addItem(.separator())
             let item = NSMenuItem(title: "Settings…", action: #selector(settings), keyEquivalent: "")
-            item.target = self; menu.addItem(item)
+            item.target = self
+            item.image = NSImage(systemSymbolName: "gearshape", accessibilityDescription: nil)
+            menu.addItem(item)
             return menu
         }
         @objc func show(_ sender: NSButton) { menu().popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height), in: sender) }
@@ -183,7 +197,7 @@ struct AppearanceSettings: View {
                         ForEach(ChatTheme.allCases) { theme in
                             Button { settings.theme = theme } label: {
                                 HStack(spacing: 5) {
-                                    Image(nsImage: AppearanceTile.theme(theme, dark: colours.dark))
+                                    Image(nsImage: AppearanceTile.theme(theme))
                                     Text(theme.rawValue)
                                     Image(systemName: "checkmark").opacity(settings.theme == theme ? 1 : 0)
                                 }.frame(maxWidth: .infinity, alignment: .leading)
