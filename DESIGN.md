@@ -141,7 +141,9 @@ Text and secondary text meet WCAG AA (4.5:1) on window and surface in all palett
     `Run pi in Terminal and log in to a provider, then reopen LiteChat.`
   - Provider error in the conversation: one line in `danger` under the user message,
     with the provider text.
-- Settings tabs: `General` (system prompt editor showing the default
+- Settings tabs: `General` (`Default Model`, a searchable picker with the same
+  provider icons and model list as the composer; initially GPT-5.6 Luna if available,
+  otherwise the first available model; system prompt editor showing the default
   `You are a helpful assistant.`, `Reset`, `Apply`; `Answer Format` with `Plain`,
   `My Pi style`, `Custom`; for `Custom`, an editor below it; for `My Pi style`, the
   caption `Uses ~/.pi/agent/APPEND_SYSTEM.md`; hint

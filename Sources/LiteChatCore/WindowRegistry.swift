@@ -61,5 +61,9 @@ public struct QuickChatRequest: Sendable {
     public var request: QuickChatRequest { .init(draft: text, targetID: targetID, modelID: modelID, attachments: attachments) }
     public var canSend: Bool { request.hasContent && (selectedModel?.supportsImages == true || !attachments.contains { $0.image != nil }) }
     public init() {}
+    public func prepare(models: [ChatModel], settings: ChatSettings) {
+        self.models = models
+        modelID = settings.defaultModel(in: models)?.id
+    }
     public func clear() { text = ""; targetID = nil; attachments = []; notice = nil }
 }

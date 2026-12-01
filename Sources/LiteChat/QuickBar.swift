@@ -106,9 +106,10 @@ struct QuickBarView: View {
     init(settings: ChatSettings, icons: URL?, submit: @escaping (QuickChatRequest) async -> Bool) {
         self.settings = settings; self.icons = icons; self.submit = submit
     }
-    func toggle() {
+    func toggle(models: [ChatModel]) {
         if panel.isVisible { panel.orderOut(nil); return }
         guard !submitting else { return }
+        draft.prepare(models: models, settings: settings)
         let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
         if let frame = screen?.visibleFrame {
             let width = min(760, frame.width - 32)

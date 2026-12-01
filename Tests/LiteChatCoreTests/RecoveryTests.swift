@@ -14,14 +14,16 @@ final class RecoveryTests: XCTestCase {
         (root / 'arguments').write_text(json.dumps(sys.argv[1:]))
         (root / 'cwd').write_text(str(pathlib.Path.cwd()))
         model = {'provider':'openai-codex','id':'gpt-5.6-luna','name':'Luna'}
+        alternate = {'provider':'anthropic','id':'claude-fable','name':'Fable'}
+        models = [alternate, model]
         path = str(root / 'sessions' / 'saved.jsonl')
         for line in sys.stdin:
             request = json.loads(line)
             command = request['type']
             result = {'id': request['id'], 'type':'response', 'success':True}
-            if command == 'get_available_models': result['data'] = {'models':[model]}
+            if command == 'get_available_models': result['data'] = {'models':models}
             elif command == 'get_state': result['data'] = {'model':model,'sessionFile':path,'thinkingLevel':'off'}
-            elif command == 'set_model': result['data'] = model
+            elif command == 'set_model': result['data'] = next(m for m in models if m['provider'] == request['provider'] and m['id'] == request['modelId'])
             elif command == 'get_available_thinking_levels': result['data'] = {'levels':['off']}
             elif command == 'get_messages': result['data'] = {'messages':[]}
             elif command == 'switch_session':
@@ -73,13 +75,36 @@ final class RecoveryTests: XCTestCase {
         let suite = "RecoveryTests.\(UUID())"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set("anthropic/claude-fable", forKey: "defaultModel") // Legacy last-chat selection.
         let settings = ChatSettings(defaults: defaults); settings.answerFormat = .plain
         let store = try HistoryStore(url: root.appending(path: "index.sqlite"))
         let saved = HistoryChat(title: "Saved", sessionPath: root.appending(path: "sessions/saved.jsonl").path, provider: "openai-codex", modelID: "gpt-5.6-luna")
         try store.save(saved, messageTexts: [])
         let chat = ChatViewModel(engine: engine, store: store, defaults: defaults)
         defer { chat.close() }
-        await chat.start(); await chat.openChat(saved)
+        await chat.start()
+        XCTAssertEqual(chat.selectedModel?.id, ChatSettings.initialModelID)
+        let quick = QuickBarDraft()
+        quick.prepare(models: chat.models, settings: settings)
+        XCTAssertEqual(quick.modelID, chat.selectedModel?.id)
+        let alternate = try XCTUnwrap(chat.models.first { $0.id == "anthropic/claude-fable" })
+        await chat.selectModel(alternate)
+        XCTAssertEqual(ChatSettings(defaults: defaults).defaultModelID, ChatSettings.initialModelID)
+        await chat.newChat()
+        XCTAssertEqual(chat.selectedModel?.id, ChatSettings.initialModelID)
+        settings.defaultModelID = alternate.id
+        quick.prepare(models: chat.models, settings: settings)
+        await chat.newChat()
+        XCTAssertEqual(chat.selectedModel?.id, alternate.id)
+        XCTAssertEqual(quick.modelID, chat.selectedModel?.id)
+        XCTAssertEqual(ChatSettings(defaults: defaults).defaultModelID, alternate.id)
+        settings.defaultModelID = "unavailable/model"
+        quick.prepare(models: chat.models, settings: settings)
+        await chat.newChat()
+        XCTAssertEqual(chat.selectedModel?.id, chat.models.first?.id)
+        XCTAssertEqual(quick.modelID, chat.selectedModel?.id)
+        settings.defaultModelID = ChatSettings.initialModelID
+        await chat.openChat(saved)
         XCTAssertEqual(chat.currentChat?.id, saved.id)
         let accepted = await chat.handOff(.init(draft: "Fixture", targetID: saved.id, modelID: "openai-codex/gpt-5.6-luna"))
         XCTAssertFalse(accepted)

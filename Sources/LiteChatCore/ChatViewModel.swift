@@ -197,11 +197,8 @@ public final class ChatViewModel {
 
     private func applyDefault(lifetime token: UUID) async throws {
         guard !models.isEmpty else { selectedModel = nil; thinkingLevels = []; return }
-        let state = try await engine.command("get_state")
         guard lifetime == token else { return }
-        let current = state?["model"].flatMap(ChatModel.init)
-        selectedModel = models.first { $0.id == current?.id }
-        if let preferred = models.first(where: { $0.id == defaults.string(forKey: "defaultModel") }) ?? selectedModel ?? models.first {
+        if let preferred = ChatSettings(defaults: defaults).defaultModel(in: models) {
             try await applyModel(preferred, lifetime: token)
         }
     }
@@ -469,7 +466,6 @@ public final class ChatViewModel {
         do {
             try await applyModel(model, lifetime: token)
             guard lifetime == token else { return }
-            defaults.set(model.id, forKey: "defaultModel")
             if currentChat != nil { try await persist(lifetime: token, allowEmpty: true) }
             if !model.supportsImages, attachments.contains(where: { $0.image != nil }) { notice = "This model does not accept images. Remove the images or select another model." }
         } catch { if lifetime == token { addError(error.localizedDescription) } }

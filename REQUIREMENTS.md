@@ -46,7 +46,11 @@ installation on the same Mac and uses the Pi login for model access.
 
 - Model access comes from Pi auth (`~/.pi/agent/auth.json`). LiteChat has no login of its own.
 - The model switcher lists all authenticated models, with a search field.
-- The user can switch models inside a chat.
+- Settings > General has a searchable `Default Model` picker with provider icons.
+  The initial default is `openai-codex/gpt-5.6-luna` if available, otherwise the
+  first available model. The quick bar, new chats and newly started windows use
+  this setting. Switching models within a chat changes that chat only; reopening
+  a saved chat restores its saved model.
 - Version 1 does not list models that only a Pi extension provides, such as
   `grok-subscription`.
 

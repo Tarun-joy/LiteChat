@@ -155,7 +155,7 @@ final class SnapshotTests: XCTestCase {
         }.padding(12).environment(\.showTitleActions, true).chatAppearance().environment(\.colorScheme, .dark).frame(width: 720)
         try render(mainHeader, to: directory.appending(path: "main-header.png"), scheme: .dark)
         // Native tab chrome cannot be rendered by ImageRenderer; render the actual tab contents.
-        try render(GeneralSettings(settings: settings).environment(\.colorScheme, .dark).frame(width: 520, height: 372), to: directory.appending(path: "settings-0.png"))
+        try render(GeneralSettings(settings: settings, models: [model], icons: icons).environment(\.colorScheme, .dark).frame(width: 520, height: 372), to: directory.appending(path: "settings-0.png"))
         try render(AppearanceSettings(settings: settings).environment(\.colorScheme, .dark).frame(width: 520, height: 372), to: directory.appending(path: "settings-1.png"))
         try render(ShortcutSettings(settings: settings, hotKeyError: nil).environment(\.colorScheme, .dark).frame(width: 520, height: 372), to: directory.appending(path: "settings-2.png"))
     }

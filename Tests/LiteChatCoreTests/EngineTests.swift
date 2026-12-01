@@ -87,7 +87,7 @@ final class EngineTests: XCTestCase {
         let alternate = try XCTUnwrap(chat.models.first { $0.provider == luna.provider && $0.id != luna.id })
         await chat.selectModel(alternate)
         XCTAssertEqual(chat.selectedModel?.id, alternate.id)
-        XCTAssertEqual(defaults.string(forKey: "defaultModel"), alternate.id)
+        XCTAssertEqual(ChatSettings(defaults: defaults).defaultModelID, luna.id)
         await chat.selectModel(luna)
         XCTAssertTrue(chat.thinkingLevels.contains("low"))
         await chat.selectThinking("low")

@@ -14,7 +14,7 @@ import LiteChatCore
                 }
             }
         Settings {
-            SettingsView(settings: delegate.settings, hotKeyError: delegate.hotKeyError)
+            SettingsView(settings: delegate.settings, hotKeyError: delegate.hotKeyError, models: delegate.lastModels, icons: delegate.icons)
                 .onChange(of: delegate.settings.hotKeyModifier) { delegate.updateHotKey() }
                 .onChange(of: delegate.settings.hotKeyKey) { delegate.updateHotKey() }
         }.defaultSize(width: 520, height: 440).windowResizability(.contentMinSize)
@@ -39,11 +39,13 @@ import LiteChatCore
     private lazy var quickBar = QuickBarController(settings: settings, icons: icons) { [weak self] request in
         await self?.handOff(request) ?? false
     }
-    private var lastModels: [ChatModel] = []
+    @Observable @MainActor final class ModelCache { var models: [ChatModel] = [] }
+    private let modelCache = ModelCache()
+    var lastModels: [ChatModel] { modelCache.models }
     private func makeSession(store: HistoryStore) -> WindowSession {
         WindowSession(configuration: .init(sessionDirectory: dataDirectory.appending(path: "sessions"), logFile: URL.libraryDirectory.appending(path: "Logs/LiteChat/litechat.log")), store: store, registry: registry)
     }
-    func cacheModels(_ models: [ChatModel]) { if !models.isEmpty { lastModels = models } }
+    func cacheModels(_ models: [ChatModel]) { if !models.isEmpty { modelCache.models = models } }
     func applicationDidFinishLaunching(_ notification: Notification) {
         (try? mainSession.get())?.engine.logIconDirectory(icons)
         (try? mainSession.get())?.engine.logLogoResource()
@@ -126,13 +128,9 @@ import LiteChatCore
         if let store = try? historyStore.get() { quickBar.draft.recents = (try? store.fiveMostRecentChats()) ?? [] }
     }
     private func toggleQuickBar() {
-        quickBar.draft.models = lastModels
         if let store = try? historyStore.get() { quickBar.draft.recents = (try? store.fiveMostRecentChats()) ?? [] }
-        if !lastModels.contains(where: { $0.id == quickBar.draft.modelID }) {
-            quickBar.draft.modelID = lastModels.first(where: { $0.id == UserDefaults.standard.string(forKey: "defaultModel") })?.id ?? lastModels.first?.id
-        }
         if let id = quickBar.draft.targetID, !quickBar.draft.recents.contains(where: { $0.id == id }) { quickBar.draft.targetID = nil }
-        quickBar.toggle()
+        quickBar.toggle(models: lastModels)
     }
     private func handOff(_ request: QuickChatRequest) async -> Bool {
         guard let main = try? mainSession.get(), main.chat.draft.isEmpty, main.chat.attachments.isEmpty, !main.chat.isRunning else { return false }

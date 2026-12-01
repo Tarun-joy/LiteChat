@@ -58,8 +58,14 @@ public enum HotKeyKey: String, CaseIterable, Identifiable, Sendable {
 
 @MainActor @Observable public final class ChatSettings {
     public static let defaultPrompt = "You are a helpful assistant."
+    public static let initialModelID = "openai-codex/gpt-5.6-luna"
     @ObservationIgnored private let defaults: UserDefaults
     public var systemPrompt: String { didSet { defaults.set(systemPrompt, forKey: "systemPrompt") } }
+    public var defaultModelID: String { didSet { defaults.set(defaultModelID, forKey: "defaultModelID") } }
+
+    public func defaultModel(in models: [ChatModel]) -> ChatModel? {
+        models.first { $0.id == defaultModelID } ?? models.first
+    }
     public var answerFormat: AnswerFormat { didSet { defaults.set(answerFormat.rawValue, forKey: "answerFormat") } }
     public var customAnswerPrompt: String { didSet { defaults.set(customAnswerPrompt, forKey: "customAnswerPrompt") } }
     public var colourTreeAnswers: Bool { didSet { defaults.set(colourTreeAnswers, forKey: "colourTreeAnswers") } }
@@ -73,6 +79,8 @@ public enum HotKeyKey: String, CaseIterable, Identifiable, Sendable {
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         systemPrompt = defaults.string(forKey: "systemPrompt") ?? Self.defaultPrompt
+        // The old defaultModel key was the last chat selection, not an explicit setting.
+        defaultModelID = defaults.string(forKey: "defaultModelID") ?? Self.initialModelID
         answerFormat = defaults.string(forKey: "answerFormat").flatMap(AnswerFormat.init(rawValue:)) ?? .piStyle
         customAnswerPrompt = defaults.string(forKey: "customAnswerPrompt") ?? ""
         colourTreeAnswers = defaults.object(forKey: "colourTreeAnswers") as? Bool ?? true

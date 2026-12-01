@@ -108,10 +108,12 @@ struct AppearanceMenuButton: NSViewRepresentable {
 struct SettingsView: View {
     @Bindable var settings: ChatSettings
     let hotKeyError: String?
+    let models: [ChatModel]
+    let icons: URL?
     @State var tab = 0
     var body: some View {
         TabView(selection: $tab) {
-            GeneralSettings(settings: settings).tabItem { Label("General", systemImage: "gearshape") }.tag(0)
+            GeneralSettings(settings: settings, models: models, icons: icons).tabItem { Label("General", systemImage: "gearshape") }.tag(0)
             AppearanceSettings(settings: settings).tabItem { Label("Appearance", systemImage: "circle.lefthalf.filled") }.tag(1)
             ShortcutSettings(settings: settings, hotKeyError: hotKeyError).tabItem { Label("Shortcut", systemImage: "keyboard") }.tag(2)
         }.frame(minWidth: 460, idealWidth: 520, minHeight: 360, idealHeight: 440)
@@ -121,11 +123,33 @@ struct SettingsView: View {
 
 struct GeneralSettings: View {
     @Bindable var settings: ChatSettings
+    var models: [ChatModel] = []
+    var icons: URL? = nil
     @State private var prompt = ""
+    @State private var showModels = false
+    @State private var modelSearch = ""
     @Environment(\.chatColours) private var colours
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Text("Default Model").font(.system(size: 12, weight: .semibold)).foregroundStyle(colours.secondary)
+                    Spacer()
+                    Button { modelSearch = ""; showModels.toggle() } label: {
+                        HStack(spacing: 6) {
+                            if let model = settings.defaultModel(in: models) {
+                                ProviderIcon(provider: model.provider, icons: icons)
+                                Text(model.name).lineLimit(1)
+                            } else { Text("Select model") }
+                            Image(systemName: "chevron.down").font(.system(size: 8))
+                        }
+                    }.disabled(models.isEmpty).accessibilityLabel("Default Model")
+                        .popover(isPresented: $showModels) {
+                            ModelPicker(models: models, selected: settings.defaultModel(in: models), search: $modelSearch, icons: icons) { model in
+                                settings.defaultModelID = model.id; showModels = false
+                            }
+                        }
+                }
                 Text("System prompt").font(.system(size: 12, weight: .semibold)).foregroundStyle(colours.secondary)
                 TextEditor(text: $prompt).scrollContentBackground(.hidden).frame(minHeight: 80).padding(6)
                     .chatCard(radius: 6, fill: colours.surface, border: colours.border).accessibilityLabel("System prompt")
