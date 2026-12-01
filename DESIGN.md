@@ -58,6 +58,11 @@ Dark mode first. Light mode uses matching light greys.
 - Row menu: `Pin`, `Unpin`, `Open in New Window`, `Copy Link`, `Colour`, `Delete`.
 - Colour submenu: `None`, `Yellow`, `Green`, `Blue`, `Pink`, `Purple`, `Grey`.
 - Header: chat title, `Copy Link` (icon `link`, with the text on hover).
+- Sidebar rows: hover and selection are only a soft rounded background (`selection`).
+  No vertical bar or strip. A chat with a colour shows an 8 pt dot before its title.
+- Quick bar: placeholder `Ask anything`, chat menu label `New Chat` (items: `New Chat`,
+  a divider, then recent chat titles), button `Open in New Window` (SF Symbol
+  `macwindow.badge.plus`, text on hover), `+`, model menu, send.
 - Greeting by local time: `Good morning` (5 to 12), `Good afternoon` (12 to 17),
   `Good evening` (17 to 22), `Late night thoughts` (22 to 5).
 - Composer placeholder: `Ask anything`.
@@ -90,7 +95,7 @@ Dark mode first. Light mode uses matching light greys.
   `Changes apply when no answer is running.`), `Appearance` (`Theme`: `System`,
   `Light`, `Dark`; `Accent Colour` with `Use Default`; `Colour Tree Answers` toggle;
   `Colour Preset` with `Same as Pi`, `Semantic`, `Vivid`, `Soft`, `Accessible`,
-  `Mono`), `Shortcut` (`Show LiteChat` with modifier and key menus).
+  `Mono`), `Shortcut` (`Show Quick Bar` with modifier and key menus).
 - Missing Pi style file note in Settings:
   `APPEND_SYSTEM.md was not found. LiteChat uses Plain.`
 
@@ -115,7 +120,7 @@ name. Use auto layout. Use realistic sample content, not lorem ipsum.
 
 1. `01 Main – Empty (Dark)`: greeting with the mark, centred composer, model and
    thinking controls under it. Sidebar with 2 pinned and about 12 recent chats, one
-   recent chat with a colour strip.
+   recent chat with a yellow colour dot before its title. No row has a vertical bar.
 2. `02 Main – Conversation (Dark)`: header with title and Copy Link. A user bubble, then
    an answer with a heading, a bullet list with bold lead words, a paragraph, and one
    code block with a Copy button. A second user bubble. Composer at the bottom with one
@@ -148,6 +153,15 @@ name. Use auto layout. Use realistic sample content, not lorem ipsum.
     sidebar button in the toolbar, and the conversation and composer at full width.
 16. `16 Pop-out – Small (Dark)`: a pop-out window at 380 x 420 showing how the
     conversation and composer adapt.
+17. `17 Quick Bar (Dark)`: the quick bar floating over a blurred desktop. Size about
+    760 x 64, radius 14, `surface` with a subtle shadow and `border`. Left: the LiteChat
+    mark, then the input. Right: the chat menu `New Chat`, the model menu with provider
+    icon, `+`, `Open in New Window`, and the accent send button. Variants: (a) empty,
+    (b) typed text with one image chip under the input, (c) chat menu open with
+    `New Chat` and 5 recent titles, (d) light mode.
+
+All sidebars in frames 01 to 16: replace any vertical colour bar on a row with the
+colour dot, and show hover and selection only as a soft background.
 
 ## Sample content
 

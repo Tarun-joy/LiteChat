@@ -11,7 +11,8 @@ installation on the same Mac and uses the Pi login for model access.
 ### App
 
 - Native macOS app, opened from the Dock.
-- A global hotkey shows the normal chat window. The hotkey works only while the app runs.
+- A global hotkey shows the quick bar (see "Quick bar" below). The hotkey works only
+  while the app runs. (Version 1.0 showed the main window.)
 - The hotkey is a setting. The default is Option+Space.
 - When the window closes, the app stays in the Dock with no engine process.
 - Cmd-Q stops everything. No daemon, no login item, no menu bar helper.
@@ -84,6 +85,8 @@ The look and feel follow the Claude macOS app. The design brief is `DESIGN.md`.
   custom-drawn controls.
 - Sidebar: "New" and "Search" rows at the top, a "Pinned" section, and a "Recents"
   section with plain chat titles. Each row has a "..." menu on hover.
+- Sidebar rows show hover and selection only as a soft background highlight, like a
+  standard macOS source list. No vertical bar or strip on any row.
 - Pinned chats: a chat can be pinned and unpinned.
 - Header: the chat title on the left, and "Copy link" on the right.
 - Empty chat: a short time-based greeting with the LiteChat mark, and the composer in
@@ -124,6 +127,24 @@ The look and feel follow the Claude macOS app. The design brief is `DESIGN.md`.
   - LiteChat ports the label rules and palettes from that extension. A change there does
     not reach LiteChat until LiteChat is updated.
 
+### Quick bar (version 1.1)
+
+- The global hotkey shows a floating quick-entry bar near the top centre of the active
+  screen, above other apps. Its look follows the owner's reference: one wide rounded
+  bar with the LiteChat mark, an input, a chat menu and a send button.
+- Chat menu: `New Chat` (default) and the 5 most recent chats, so a message can continue
+  one of them.
+- Controls: the model menu with the provider icon, `+` for attachments, paste and drop
+  for images, and `Open in New Window`.
+- Return sends. The bar hides, and the chat opens in the main window with the answer
+  streaming there. The main window opens if it was closed.
+- `Open in New Window` sends the message the same way, but into a new pop-out window
+  instead of the main window.
+- The bar hides on Esc, on the hotkey again, and when another app or window gets focus.
+  A draft that was not sent stays in the bar for the next time.
+- The bar does not answer by itself, so it needs no `pi` process of its own. It uses the
+  model list from the last engine start.
+
 ### Window sizing (version 1.1)
 
 - Every window is resizable: the main window, pop-out windows and Settings.
@@ -141,8 +162,8 @@ The look and feel follow the Claude macOS app. The design brief is `DESIGN.md`.
   answer at the same time. A window's `pi` stops when that window closes.
 - A chat is open in at most one window at a time.
 - Option per window: float on top of other apps.
-- Colour tag per chat, shown as a strip in the history list and as a small dot before
-  the title of the pop-out window. The window itself has no colour strip.
+- Colour tag per chat, shown as a small dot: before the title in the history list, and
+  before the title of the pop-out window. No colour strip anywhere.
 - Pop-out windows reopen where they were when LiteChat starts again.
 
 ### Speed and resources
