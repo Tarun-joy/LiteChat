@@ -1,6 +1,11 @@
 import Foundation
 import SQLite3
 
+public enum ChatColour: String, CaseIterable, Identifiable, Sendable {
+    case yellow, green, blue, pink, purple, grey
+    public var id: Self { self }
+}
+
 public struct HistoryChat: Identifiable, Equatable, Sendable {
     public let id: UUID
     public var title: String
@@ -9,8 +14,11 @@ public struct HistoryChat: Identifiable, Equatable, Sendable {
     public var modelID: String
     public let created: Date
     public var updated: Date
-    public init(id: UUID = UUID(), title: String, sessionPath: String, provider: String, modelID: String, created: Date = Date(), updated: Date = Date()) {
+    public var pinned: Bool
+    public var colour: ChatColour?
+    public init(id: UUID = UUID(), title: String, sessionPath: String, provider: String, modelID: String, created: Date = Date(), updated: Date = Date(), pinned: Bool = false, colour: ChatColour? = nil) {
         self.id = id; self.title = title; self.sessionPath = sessionPath; self.provider = provider; self.modelID = modelID; self.created = created; self.updated = updated
+        self.pinned = pinned; self.colour = colour
     }
 }
 
@@ -23,21 +31,38 @@ public final class HistoryStore {
         var handle: OpaquePointer?
         guard sqlite3_open(url.path, &handle) == SQLITE_OK, let handle else { sqlite3_close(handle); throw Failure() }
         db = handle
-        try execute("CREATE TABLE IF NOT EXISTS chats (id TEXT PRIMARY KEY, title TEXT NOT NULL, path TEXT NOT NULL, provider TEXT NOT NULL, model TEXT NOT NULL, created REAL NOT NULL, updated REAL NOT NULL)")
-        try execute("CREATE VIRTUAL TABLE IF NOT EXISTS search USING fts5(chat_id UNINDEXED, body)")
+        try transaction {
+            try execute("CREATE TABLE IF NOT EXISTS chats (id TEXT PRIMARY KEY, title TEXT NOT NULL, path TEXT NOT NULL, provider TEXT NOT NULL, model TEXT NOT NULL, created REAL NOT NULL, updated REAL NOT NULL)")
+            try execute("CREATE VIRTUAL TABLE IF NOT EXISTS search USING fts5(chat_id UNINDEXED, body)")
+            var version: Int32 = 0
+            try statement("PRAGMA user_version") { stmt in
+                guard sqlite3_step(stmt) == SQLITE_ROW else { throw Failure() }
+                version = sqlite3_column_int(stmt, 0)
+            }
+            if version < 1 {
+                try execute("ALTER TABLE chats ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0")
+                try execute("ALTER TABLE chats ADD COLUMN colour TEXT")
+                try execute("PRAGMA user_version = 1")
+            }
+        }
     }
     deinit { sqlite3_close(db) }
 
-    private func statement(_ sql: String, _ values: [String] = [], body: (OpaquePointer) throws -> Void) throws {
+    private func statement(_ sql: String, _ values: [String?] = [], body: (OpaquePointer) throws -> Void) throws {
         var stmt: OpaquePointer?
         guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK, let stmt else { throw Failure() }
         defer { sqlite3_finalize(stmt) }
         for (index, value) in values.enumerated() {
-            guard sqlite3_bind_text(stmt, Int32(index + 1), value, -1, unsafeBitCast(-1, to: sqlite3_destructor_type.self)) == SQLITE_OK else { throw Failure() }
+            let status = if let value {
+                sqlite3_bind_text(stmt, Int32(index + 1), value, -1, unsafeBitCast(-1, to: sqlite3_destructor_type.self))
+            } else {
+                sqlite3_bind_null(stmt, Int32(index + 1))
+            }
+            guard status == SQLITE_OK else { throw Failure() }
         }
         try body(stmt)
     }
-    private func execute(_ sql: String, _ values: [String] = []) throws {
+    private func execute(_ sql: String, _ values: [String?] = []) throws {
         try statement(sql, values) { guard sqlite3_step($0) == SQLITE_DONE else { throw Failure() } }
     }
     private func transaction(_ body: () throws -> Void) throws {
@@ -46,7 +71,8 @@ public final class HistoryStore {
     }
     public func save(_ chat: HistoryChat, messageTexts: [String]) throws {
         try transaction {
-            try execute("INSERT INTO chats VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET title=excluded.title,path=excluded.path,provider=excluded.provider,model=excluded.model,updated=excluded.updated", [chat.id.uuidString, chat.title, chat.sessionPath, chat.provider, chat.modelID, String(chat.created.timeIntervalSince1970), String(chat.updated.timeIntervalSince1970)])
+            // Existing pin and colour belong to the history row, not an engine snapshot.
+            try execute("INSERT INTO chats(id,title,path,provider,model,created,updated,pinned,colour) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET title=excluded.title,path=excluded.path,provider=excluded.provider,model=excluded.model,updated=excluded.updated", [chat.id.uuidString, chat.title, chat.sessionPath, chat.provider, chat.modelID, String(chat.created.timeIntervalSince1970), String(chat.updated.timeIntervalSince1970), chat.pinned ? "1" : "0", chat.colour?.rawValue])
             try execute("DELETE FROM search WHERE chat_id=?", [chat.id.uuidString])
             for text in messageTexts { try execute("INSERT INTO search VALUES(?,?)", [chat.id.uuidString, text]) }
         }
@@ -57,17 +83,50 @@ public final class HistoryStore {
             try execute("DELETE FROM chats WHERE id=?", [id.uuidString])
         }
     }
+    public func setPinned(_ id: UUID, pinned: Bool) throws {
+        try execute("UPDATE chats SET pinned=? WHERE id=?", [pinned ? "1" : "0", id.uuidString])
+    }
+
+    public func setColour(_ id: UUID, colour: ChatColour?) throws {
+        try execute("UPDATE chats SET colour=? WHERE id=?", [colour?.rawValue, id.uuidString])
+    }
+
     public func chats(matching query: String = "") throws -> [HistoryChat] {
-        let words = query.split(whereSeparator: \.isWhitespace).map { "\"" + $0.replacingOccurrences(of: "\"", with: "\"\"") + "\"" }
+        try list(matching: query)
+    }
+
+    public func pinnedChats(matching query: String = "") throws -> [HistoryChat] {
+        try list(matching: query, pinned: true)
+    }
+
+    public func recentChats(matching query: String = "") throws -> [HistoryChat] {
+        try list(matching: query, pinned: false)
+    }
+
+    /// The quick bar includes pinned chats if they are among the five latest.
+    public func fiveMostRecentChats() throws -> [HistoryChat] {
+        try list(limit: 5)
+    }
+
+    public func chat(_ id: UUID) throws -> HistoryChat? {
+        try list(id: id).first
+    }
+
+    private func list(matching query: String = "", pinned: Bool? = nil, limit: Int? = nil, id: UUID? = nil) throws -> [HistoryChat] {
+        var words = query.split(whereSeparator: \.isWhitespace).map { "\"" + $0.replacingOccurrences(of: "\"", with: "\"\"") + "\"" }
         // Match each term against the whole chat, including existing per-message index rows.
-        let condition = words.isEmpty ? "" : " WHERE " + words.map { _ in "id IN (SELECT chat_id FROM search WHERE search MATCH ?)" }.joined(separator: " AND ")
+        var conditions = words.map { _ in "id IN (SELECT chat_id FROM search WHERE search MATCH ?)" }
+        if let pinned { conditions.append(pinned ? "pinned=1" : "pinned=0") }
+        if let id { conditions.append("id=?"); words.append(id.uuidString) }
+        let condition = conditions.isEmpty ? "" : " WHERE " + conditions.joined(separator: " AND ")
+        let suffix = limit.map { " LIMIT \($0)" } ?? ""
         var rows: [HistoryChat] = []
-        try statement("SELECT id,title,path,provider,model,created,updated FROM chats" + condition + " ORDER BY updated DESC", words) { stmt in
+        try statement("SELECT id,title,path,provider,model,created,updated,pinned,colour FROM chats" + condition + " ORDER BY updated DESC, id" + suffix, words) { stmt in
             func text(_ i: Int32) -> String { sqlite3_column_text(stmt, i).map { String(cString: $0) } ?? "" }
             var status = sqlite3_step(stmt)
             while status == SQLITE_ROW {
                 guard let id = UUID(uuidString: text(0)) else { throw Failure() }
-                rows.append(.init(id: id, title: text(1), sessionPath: text(2), provider: text(3), modelID: text(4), created: Date(timeIntervalSince1970: sqlite3_column_double(stmt, 5)), updated: Date(timeIntervalSince1970: sqlite3_column_double(stmt, 6))))
+                rows.append(.init(id: id, title: text(1), sessionPath: text(2), provider: text(3), modelID: text(4), created: Date(timeIntervalSince1970: sqlite3_column_double(stmt, 5)), updated: Date(timeIntervalSince1970: sqlite3_column_double(stmt, 6)), pinned: sqlite3_column_int(stmt, 7) != 0, colour: ChatColour(rawValue: text(8))))
                 status = sqlite3_step(stmt)
             }
             guard status == SQLITE_DONE else { throw Failure() }

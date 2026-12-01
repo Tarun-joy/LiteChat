@@ -1,7 +1,76 @@
 import XCTest
+import SQLite3
 @testable import LiteChatCore
 
 final class HistoryStoreTests: XCTestCase {
+    func testMigratesVersionOneIndexInPlace() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let url = root.appending(path: "index.sqlite")
+        let id = UUID()
+        func createLegacyIndex() throws {
+            var db: OpaquePointer?
+            XCTAssertEqual(sqlite3_open(url.path, &db), SQLITE_OK)
+            defer { sqlite3_close(db) }
+            let sql = """
+                CREATE TABLE chats (id TEXT PRIMARY KEY, title TEXT NOT NULL, path TEXT NOT NULL, provider TEXT NOT NULL, model TEXT NOT NULL, created REAL NOT NULL, updated REAL NOT NULL);
+                CREATE VIRTUAL TABLE search USING fts5(chat_id UNINDEXED, body);
+                INSERT INTO chats VALUES ('\(id.uuidString)', 'Original', '/saved.jsonl', 'p', 'm', 100, 200);
+                INSERT INTO search VALUES ('\(id.uuidString)', 'apple river');
+                """
+            XCTAssertEqual(sqlite3_exec(db, sql, nil, nil, nil), SQLITE_OK)
+        }
+        try createLegacyIndex()
+        let original = HistoryChat(id: id, title: "Original", sessionPath: "/saved.jsonl", provider: "p", modelID: "m", created: Date(timeIntervalSince1970: 100), updated: Date(timeIntervalSince1970: 200))
+        do {
+            let migrated = try HistoryStore(url: url)
+            XCTAssertEqual(try migrated.chats(), [original])
+            XCTAssertEqual(try migrated.chats(matching: "river"), [original])
+            try migrated.setPinned(id, pinned: true)
+            try migrated.setColour(id, colour: .purple)
+        }
+        let reopened = try HistoryStore(url: url)
+        var tagged = original
+        tagged.pinned = true; tagged.colour = .purple
+        XCTAssertEqual(try reopened.pinnedChats(), [tagged])
+        XCTAssertEqual(try reopened.chats(matching: "river"), [tagged])
+        XCTAssertTrue(try reopened.recentChats().isEmpty)
+        try reopened.setPinned(id, pinned: false)
+        try reopened.setColour(id, colour: nil)
+        XCTAssertEqual(try reopened.recentChats(), [original])
+    }
+
+    func testPinnedRecentsAndMostRecentOrdering() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try HistoryStore(url: root.appending(path: "index.sqlite"))
+        let rows = try (0..<7).map { index in
+            let chat = HistoryChat(title: "Chat \(index)", sessionPath: "/\(index).jsonl", provider: "p", modelID: "m", updated: Date(timeIntervalSince1970: Double(index)))
+            try store.save(chat, messageTexts: [index.isMultiple(of: 2) ? "even" : "odd"])
+            return chat
+        }
+        try store.setPinned(rows[6].id, pinned: true)
+        try store.setPinned(rows[1].id, pinned: true)
+        for colour in ChatColour.allCases {
+            try store.setColour(rows[6].id, colour: colour)
+            XCTAssertEqual(try store.chat(rows[6].id)?.colour, colour)
+        }
+        XCTAssertEqual(try store.pinnedChats().map(\.id), [rows[6].id, rows[1].id])
+        XCTAssertEqual(try store.pinnedChats(matching: "odd").map(\.id), [rows[1].id])
+        XCTAssertEqual(try store.recentChats().map(\.id), [5, 4, 3, 2, 0].map { rows[$0].id })
+        XCTAssertEqual(try store.recentChats(matching: "even").map(\.id), [4, 2, 0].map { rows[$0].id })
+        XCTAssertEqual(try store.fiveMostRecentChats().map(\.id), rows.suffix(5).reversed().map(\.id))
+        // Engine snapshots may predate pinning or colouring a row.
+        var stale = rows[6]
+        stale.sessionPath = "/fork.jsonl"
+        try store.save(stale, messageTexts: ["changed"])
+        let saved = try XCTUnwrap(store.chat(stale.id))
+        XCTAssertTrue(saved.pinned)
+        XCTAssertEqual(saved.colour, .grey)
+        XCTAssertEqual(saved.sessionPath, stale.sessionPath)
+    }
+
     func testInsertForkSearchAndDelete() throws {
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

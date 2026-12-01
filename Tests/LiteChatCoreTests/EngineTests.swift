@@ -59,10 +59,13 @@ final class EngineTests: XCTestCase {
     @MainActor func testLiveChat() async throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["LITECHAT_LIVE"] == "1", "Set LITECHAT_LIVE=1 to run against Pi")
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-        let client = EngineClient(configuration: .init(sessionDirectory: root.appending(path: "sessions")))
         let suite = "LiteChatTests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        let chat = ChatViewModel(engine: client, defaults: defaults)
+        ChatSettings(defaults: defaults).answerFormat = .plain
+        let store = try HistoryStore(url: root.appending(path: "index.sqlite"))
+        let session = WindowSession(configuration: .init(sessionDirectory: root.appending(path: "sessions")), store: store, defaults: defaults)
+        let client = session.engine
+        let chat = session.chat
         defer { chat.close(); defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: root) }
         await chat.start()
         XCTAssertGreaterThan(chat.models.count, 0)
@@ -178,6 +181,44 @@ final class EngineTests: XCTestCase {
         XCTAssertTrue(chat.messages.contains { $0.role == .user && $0.text.contains("persimmon") })
         chat.close()
         XCTAssertEqual(client.state, .stopped)
+    }
+
+    @MainActor func testLiveAnswerFormats() async throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["LITECHAT_LIVE"] == "1", "Set LITECHAT_LIVE=1 to run against Pi")
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        let suite = "LiteChatFormats.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let store = try HistoryStore(url: root.appending(path: "index.sqlite"))
+        let session = WindowSession(configuration: .init(sessionDirectory: root.appending(path: "sessions")), store: store, defaults: defaults)
+        defer { session.close(); defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: root) }
+        let settings = ChatSettings(defaults: defaults)
+        let chat = session.chat
+        await session.start()
+        XCTAssertEqual(settings.answerFormat, .piStyle)
+        XCTAssertFalse(session.engine.appendSystemPrompt.missingPiStyle, "Live Pi style check requires APPEND_SYSTEM.md")
+        XCTAssertEqual(session.engine.appendSystemPrompt, settings.appendSystemPrompt)
+        let luna = try XCTUnwrap(chat.models.first { $0.id == "openai-codex/gpt-5.6-luna" })
+        await chat.selectModel(luna)
+        await chat.selectThinking("off")
+        chat.draft = "Name two colours."
+        await chat.send()
+        XCTAssertTrue(chat.isRunning)
+        let runningStyle = session.engine.appendSystemPrompt
+        settings.answerFormat = .plain
+        await chat.applySystemPromptIfIdle()
+        XCTAssertEqual(session.engine.appendSystemPrompt, runningStyle, "Do not restart while answering")
+        try await waitUntil { !chat.isRunning }
+        XCTAssertFalse(chat.messages.contains { $0.role == .error })
+        XCTAssertFalse(lastAnswer(chat).isEmpty)
+        let saved = try XCTUnwrap(chat.currentChat)
+        await chat.applySystemPromptIfIdle()
+        XCTAssertEqual(session.engine.appendSystemPrompt, .plain)
+        XCTAssertEqual(chat.currentChat?.id, saved.id)
+        XCTAssertEqual(chat.selectedModel?.id, luna.id)
+        XCTAssertEqual(chat.thinkingLevel, "off")
+        try await send("Name one fruit.", chat)
+        XCTAssertFalse(lastAnswer(chat).isEmpty)
+        XCTAssertEqual(chat.messages.filter { $0.role == .assistant }.count, 2)
     }
 
     @MainActor private func send(_ text: String, _ chat: ChatViewModel) async throws {

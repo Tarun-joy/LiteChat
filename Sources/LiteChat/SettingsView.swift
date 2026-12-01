@@ -26,7 +26,18 @@ struct SettingsView: View {
                     Spacer()
                     Button("Apply") { settings.systemPrompt = prompt }.disabled(prompt == settings.systemPrompt)
                 }
-                Text("Changes restart Pi when the chat is idle.").font(.caption).foregroundStyle(.secondary)
+                Picker("Answer Format", selection: $settings.answerFormat) {
+                    ForEach(AnswerFormat.allCases) { Text($0.rawValue).tag($0) }
+                }.pickerStyle(.segmented)
+                if settings.answerFormat == .custom {
+                    TextEditor(text: $settings.customAnswerPrompt).frame(height: 80).accessibilityLabel("Custom answer format")
+                } else if settings.answerFormat == .piStyle {
+                    Text("Uses ~/.pi/agent/APPEND_SYSTEM.md").font(.caption).foregroundStyle(.secondary)
+                    if settings.appendSystemPrompt.missingPiStyle {
+                        Text("APPEND_SYSTEM.md was not found. LiteChat uses Plain.").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                Text("Changes apply when no answer is running.").font(.caption).foregroundStyle(.secondary)
             }
             Section("Appearance") {
                 Picker("Theme", selection: $settings.theme) {
@@ -37,8 +48,12 @@ struct SettingsView: View {
                     settings.accent = String(format: "%02X%02X%02X", Int((rgb.redComponent * 255).rounded()), Int((rgb.greenComponent * 255).rounded()), Int((rgb.blueComponent * 255).rounded()))
                 }), supportsOpacity: false)
                 Button("Use default accent") { settings.accent = nil }.disabled(settings.accent == nil)
+                Toggle("Colour Tree Answers", isOn: $settings.colourTreeAnswers)
+                Picker("Colour Preset", selection: $settings.colourPreset) {
+                    ForEach(TreeColourPreset.allCases) { Text($0.rawValue).tag($0) }
+                }
             }
-            Section("Global hotkey") {
+            Section("Show Quick Bar") {
                 Picker("Modifier", selection: $settings.hotKeyModifier) {
                     ForEach(HotKeyModifier.allCases) { Text($0.rawValue).tag($0) }
                 }

@@ -35,6 +35,7 @@ public final class EngineClient {
     @ObservationIgnored private let writer = DispatchQueue(label: "LiteChat.rpc.stdin")
     @ObservationIgnored private var configuration: EngineConfiguration
     public var systemPrompt: String { configuration.systemPrompt }
+    public private(set) var appendSystemPrompt: AppendSystemPrompt = .plain
     @ObservationIgnored private let log: DiagnosticLog
 
     public init(configuration: EngineConfiguration) {
@@ -52,9 +53,10 @@ public final class EngineClient {
         log.write(succeeded ? "Global hotkey registered" : "Global hotkey registration failed")
     }
 
-    public func start(systemPrompt: String? = nil) async throws {
+    public func start(systemPrompt: String? = nil, appendSystemPrompt: AppendSystemPrompt? = nil) async throws {
         guard state != .starting, process == nil else { return }
         if let systemPrompt { configuration.systemPrompt = systemPrompt }
+        self.appendSystemPrompt = appendSystemPrompt ?? AnswerFormat.piStyle.appendPrompt()
         let run = UUID()
         generation = run
         state = .starting
@@ -91,7 +93,7 @@ public final class EngineClient {
         child.executableURL = executables.pi
         child.arguments = ["--mode", "rpc", "--session-dir", configuration.sessionDirectory.path,
                            "--system-prompt", configuration.systemPrompt,
-                           "--append-system-prompt", "Format answers in Markdown.",
+                           "--append-system-prompt", appendSystemPrompt.argument,
                            "--thinking", configuration.thinking, "--model", configuration.model,
                            "--no-extensions", "--no-mcp", "--no-skills", "--no-prompt-templates",
                            "--no-themes", "--no-context-files", "--no-tools", "--offline"]

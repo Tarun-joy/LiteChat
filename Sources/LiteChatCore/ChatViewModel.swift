@@ -31,7 +31,7 @@ public final class ChatViewModel {
     public var canSend: Bool { selectedModel != nil && canChange && (!draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty) && (selectedModel?.supportsImages == true || !attachments.contains { $0.image != nil }) }
     public var isReady: Bool { if case .ready = engine.state { true } else { false } }
     @ObservationIgnored private let defaults: UserDefaults
-    @ObservationIgnored private var store: HistoryStore?
+    @ObservationIgnored private let store: HistoryStore
     @ObservationIgnored private var eventTask: Task<Void, Never>?
     @ObservationIgnored private var lifetime = UUID()
     @ObservationIgnored private var turn: UUID?
@@ -41,8 +41,9 @@ public final class ChatViewModel {
     @ObservationIgnored private var promptAccepted = false
     @ObservationIgnored private var completedAnswer: String?
 
-    public init(engine: EngineClient, defaults: UserDefaults = .standard) {
+    public init(engine: EngineClient, store: HistoryStore, defaults: UserDefaults = .standard) {
         self.engine = engine
+        self.store = store
         self.defaults = defaults
     }
 
@@ -53,30 +54,31 @@ public final class ChatViewModel {
         isChangingModel = true
         defer { if lifetime == token { isChangingModel = false } }
         do {
-            store = try HistoryStore(url: engine.sessionDirectory.deletingLastPathComponent().appending(path: "index.sqlite"))
             refreshHistory()
             try await connect(lifetime: token)
         } catch { if lifetime == token { addError(error.localizedDescription) } }
     }
 
     private func connect(lifetime token: UUID) async throws {
-            try await engine.start(systemPrompt: defaults.string(forKey: "systemPrompt"))
-            guard lifetime == token else { return }
-            let events = engine.events
-            eventTask = Task { [weak self] in
-                for await event in events {
-                    guard let self, self.lifetime == token else { return }
-                    await self.receive(event)
-                }
+        let settings = ChatSettings(defaults: defaults)
+        try await engine.start(systemPrompt: settings.systemPrompt, appendSystemPrompt: settings.appendSystemPrompt)
+        guard lifetime == token else { return }
+        let events = engine.events
+        eventTask = Task { [weak self] in
+            for await event in events {
                 guard let self, self.lifetime == token else { return }
-                self.finishOffline()
+                await self.receive(event)
             }
-            try await applyDefault(lifetime: token)
+            guard let self, self.lifetime == token else { return }
+            self.finishOffline()
+        }
+        try await applyDefault(lifetime: token)
     }
 
-    /// Restart only when there is no outstanding turn or session command.
+    /// Apply system-prompt and answer-format changes only when no turn or session command is outstanding.
     public func applySystemPromptIfIdle() async {
-        guard canChange, (defaults.string(forKey: "systemPrompt") ?? ChatSettings.defaultPrompt) != engine.systemPrompt else { return }
+        let settings = ChatSettings(defaults: defaults)
+        guard canChange, settings.systemPrompt != engine.systemPrompt || settings.appendSystemPrompt != engine.appendSystemPrompt else { return }
         let saved = currentChat
         let previousModel = selectedModel
         let previousThinking = thinkingLevel
@@ -134,8 +136,13 @@ public final class ChatViewModel {
         draft = ""
     }
 
-    private func refreshHistory() {
-        do { history = try store?.chats(matching: search) ?? [] }
+    public func refreshHistory() {
+        do {
+            history = try store.chats(matching: search)
+            if let id = currentChat?.id, let latest = try store.chat(id) {
+                currentChat = latest
+            }
+        }
         catch { notice = error.localizedDescription }
     }
 
@@ -188,7 +195,7 @@ public final class ChatViewModel {
             await newChat()
             guard currentChat == nil else { return }
         }
-        do { try store?.delete(chat.id); refreshHistory() } catch { notice = error.localizedDescription }
+        do { try store.delete(chat.id); refreshHistory() } catch { notice = error.localizedDescription }
     }
 
     private func switchCommand(_ command: String, fields: [String: JSONValue]) async throws {
@@ -361,7 +368,7 @@ public final class ChatViewModel {
         if pendingPrompt, let completedAnswer, messages.last(where: { $0.role != .error })?.role == .user {
             texts.append(completedAnswer)
         }
-        try store?.save(chat, messageTexts: texts)
+        try store.save(chat, messageTexts: texts)
         currentChat = chat
         refreshHistory()
     }

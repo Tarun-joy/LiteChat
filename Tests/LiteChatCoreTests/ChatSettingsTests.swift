@@ -12,18 +12,50 @@ final class ChatSettingsTests: XCTestCase {
         XCTAssertNil(first.accent)
         XCTAssertEqual(first.hotKeyModifier, .option)
         XCTAssertEqual(first.hotKeyKey, .space)
+        XCTAssertEqual(first.answerFormat, .piStyle)
+        XCTAssertEqual(first.customAnswerPrompt, "")
+        XCTAssertTrue(first.colourTreeAnswers)
+        XCTAssertEqual(first.colourPreset, .sameAsPi)
         first.systemPrompt = "Be concise."
         first.theme = .dark
         first.accent = "AABBCC"
         first.hotKeyModifier = .control
         first.hotKeyKey = .f2
+        first.answerFormat = .custom
+        first.customAnswerPrompt = "Use short headings."
+        first.colourTreeAnswers = false
+        first.colourPreset = .accessible
         let restored = ChatSettings(defaults: try XCTUnwrap(UserDefaults(suiteName: suite)))
         XCTAssertEqual(restored.systemPrompt, "Be concise.")
         XCTAssertEqual(restored.theme, .dark)
         XCTAssertEqual(restored.accent, "AABBCC")
         XCTAssertEqual(restored.hotKeyModifier, .control)
         XCTAssertEqual(restored.hotKeyKey, .f2)
+        XCTAssertEqual(restored.answerFormat, .custom)
+        XCTAssertEqual(restored.customAnswerPrompt, "Use short headings.")
+        XCTAssertFalse(restored.colourTreeAnswers)
+        XCTAssertEqual(restored.colourPreset, .accessible)
         restored.accent = nil
         XCTAssertNil(ChatSettings(defaults: defaults).accent)
+    }
+
+    func testAppendSystemPromptChoice() throws {
+        let home = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: home) }
+        let file = home.appending(path: ".pi/agent/APPEND_SYSTEM.md")
+        let fallback = AnswerFormat.piStyle.appendPrompt(home: home)
+        XCTAssertEqual(fallback.argument, "Format answers in Markdown.")
+        XCTAssertTrue(fallback.missingPiStyle)
+        XCTAssertEqual(AnswerFormat.plain.appendPrompt(home: home), .plain)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("Example style".utf8).write(to: file)
+        let style = AnswerFormat.piStyle.appendPrompt(home: home)
+        XCTAssertEqual(style.argument, file.path)
+        XCTAssertFalse(style.missingPiStyle)
+        XCTAssertEqual(AnswerFormat.plain.appendPrompt(home: home), .plain)
+        let custom = AnswerFormat.custom.appendPrompt(customText: "Use headings.\nBe concise.", home: home)
+        XCTAssertEqual(custom.argument, "Use headings.\nBe concise.")
+        XCTAssertFalse(custom.missingPiStyle)
+        XCTAssertEqual(AnswerFormat.custom.appendPrompt(home: home).argument, "")
     }
 }

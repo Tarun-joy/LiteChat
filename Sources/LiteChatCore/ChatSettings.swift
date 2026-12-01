@@ -6,6 +6,38 @@ public enum ChatTheme: String, CaseIterable, Identifiable, Sendable {
     public var id: Self { self }
 }
 
+public enum AnswerFormat: String, CaseIterable, Identifiable, Sendable {
+    case plain = "Plain", piStyle = "My Pi style", custom = "Custom"
+    public var id: Self { self }
+
+    public func appendPrompt(customText: String = "", home: URL = FileManager.default.homeDirectoryForCurrentUser) -> AppendSystemPrompt {
+        switch self {
+        case .plain:
+            return .plain
+        case .piStyle:
+            let path = home.appending(path: ".pi/agent/APPEND_SYSTEM.md").path
+            var isDirectory: ObjCBool = false
+            if FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory), !isDirectory.boolValue {
+                return AppendSystemPrompt(argument: path, missingPiStyle: false)
+            }
+            return AppendSystemPrompt(argument: AppendSystemPrompt.plain.argument, missingPiStyle: true)
+        case .custom:
+            return AppendSystemPrompt(argument: customText, missingPiStyle: false)
+        }
+    }
+}
+
+public struct AppendSystemPrompt: Equatable, Sendable {
+    public let argument: String
+    public let missingPiStyle: Bool
+    public static let plain = Self(argument: "Format answers in Markdown.", missingPiStyle: false)
+}
+
+public enum TreeColourPreset: String, CaseIterable, Identifiable, Sendable {
+    case sameAsPi = "Same as Pi", semantic = "Semantic", vivid = "Vivid", soft = "Soft", accessible = "Accessible", mono = "Mono"
+    public var id: Self { self }
+}
+
 public enum HotKeyModifier: String, CaseIterable, Identifiable, Sendable {
     case option = "Option", command = "Command", control = "Control", optionShift = "Option+Shift", commandShift = "Command+Shift"
     public var id: Self { self }
@@ -20,6 +52,11 @@ public enum HotKeyKey: String, CaseIterable, Identifiable, Sendable {
     public static let defaultPrompt = "You are a helpful assistant."
     @ObservationIgnored private let defaults: UserDefaults
     public var systemPrompt: String { didSet { defaults.set(systemPrompt, forKey: "systemPrompt") } }
+    public var answerFormat: AnswerFormat { didSet { defaults.set(answerFormat.rawValue, forKey: "answerFormat") } }
+    public var customAnswerPrompt: String { didSet { defaults.set(customAnswerPrompt, forKey: "customAnswerPrompt") } }
+    public var colourTreeAnswers: Bool { didSet { defaults.set(colourTreeAnswers, forKey: "colourTreeAnswers") } }
+    public var colourPreset: TreeColourPreset { didSet { defaults.set(colourPreset.rawValue, forKey: "colourPreset") } }
+    public var appendSystemPrompt: AppendSystemPrompt { answerFormat.appendPrompt(customText: customAnswerPrompt) }
     public var theme: ChatTheme { didSet { defaults.set(theme.rawValue, forKey: "theme") } }
     public var accent: String? { didSet { defaults.set(accent, forKey: "accent") } }
     public var hotKeyModifier: HotKeyModifier { didSet { defaults.set(hotKeyModifier.rawValue, forKey: "hotKeyModifier") } }
@@ -28,6 +65,10 @@ public enum HotKeyKey: String, CaseIterable, Identifiable, Sendable {
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         systemPrompt = defaults.string(forKey: "systemPrompt") ?? Self.defaultPrompt
+        answerFormat = defaults.string(forKey: "answerFormat").flatMap(AnswerFormat.init(rawValue:)) ?? .piStyle
+        customAnswerPrompt = defaults.string(forKey: "customAnswerPrompt") ?? ""
+        colourTreeAnswers = defaults.object(forKey: "colourTreeAnswers") as? Bool ?? true
+        colourPreset = defaults.string(forKey: "colourPreset").flatMap(TreeColourPreset.init(rawValue:)) ?? .sameAsPi
         theme = defaults.string(forKey: "theme").flatMap(ChatTheme.init(rawValue:)) ?? .system
         accent = defaults.string(forKey: "accent")
         hotKeyModifier = defaults.string(forKey: "hotKeyModifier").flatMap(HotKeyModifier.init(rawValue:)) ?? .option

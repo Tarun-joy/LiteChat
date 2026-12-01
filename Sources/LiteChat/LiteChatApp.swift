@@ -21,11 +21,14 @@ struct LiteChatApp: App {
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    let engine = EngineClient(configuration: EngineConfiguration(
-        sessionDirectory: URL.applicationSupportDirectory.appending(path: "LiteChat/sessions", directoryHint: .isDirectory),
-        logFile: URL.libraryDirectory.appending(path: "Logs/LiteChat/litechat.log")
-    ))
-    lazy var chat = ChatViewModel(engine: engine)
+    private let dataDirectory = URL.applicationSupportDirectory.appending(path: "LiteChat", directoryHint: .isDirectory)
+    lazy var historyStore = Result { try HistoryStore(url: dataDirectory.appending(path: "index.sqlite")) }
+    lazy var mainSession = historyStore.map { store in
+        WindowSession(configuration: EngineConfiguration(
+            sessionDirectory: dataDirectory.appending(path: "sessions", directoryHint: .isDirectory),
+            logFile: URL.libraryDirectory.appending(path: "Logs/LiteChat/litechat.log")
+        ), store: store)
+    }
     let settings = ChatSettings()
     let icons = ProviderIcons.directory()
     @Observable @MainActor final class HotKeyStatus { var error: String? }
@@ -34,12 +37,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var hotKey = GlobalHotKey { [weak self] in self?.showChat() }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        engine.logIconDirectory(icons)
+        (try? mainSession.get())?.engine.logIconDirectory(icons)
         updateHotKey()
     }
     func updateHotKey() {
         hotKeyStatus.error = hotKey.register(modifier: settings.hotKeyModifier, key: settings.hotKeyKey)
-        engine.logHotKeyRegistration(succeeded: hotKeyStatus.error == nil)
+        (try? mainSession.get())?.engine.logHotKeyRegistration(succeeded: hotKeyStatus.error == nil)
     }
     var reopenWindow: (() -> Void)?
     func showChat() {
@@ -56,7 +59,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         hotKey.unregister()
-        chat.close()
+        (try? mainSession.get())?.close()
     }
 }
 
@@ -65,20 +68,29 @@ private struct ChatWindow: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        ChatView(chat: delegate.chat, icons: delegate.icons)
-            .preferredColorScheme(delegate.settings.colorScheme)
-            .tint(delegate.settings.tint)
-            .onChange(of: delegate.settings.systemPrompt) { Task { await delegate.chat.applySystemPromptIfIdle() } }
-            .onChange(of: delegate.chat.canChange) { if delegate.chat.canChange { Task { await delegate.chat.applySystemPromptIfIdle() } } }
-            .onAppear {
-                delegate.reopenWindow = { [openWindow] in openWindow(id: "chat") }
+        Group {
+            switch delegate.mainSession {
+            case .success(let session):
+                ChatView(chat: session.chat, icons: delegate.icons)
+                    .onChange(of: delegate.settings.systemPrompt) { Task { await session.chat.applySystemPromptIfIdle() } }
+                    .onChange(of: delegate.settings.answerFormat) { Task { await session.chat.applySystemPromptIfIdle() } }
+                    .onChange(of: delegate.settings.customAnswerPrompt) { Task { await session.chat.applySystemPromptIfIdle() } }
+                    .onChange(of: session.chat.canChange) { if session.chat.canChange { Task { await session.chat.applySystemPromptIfIdle() } } }
+                    .task { await session.start() }
+                    .onDisappear { session.close() }
+                    .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { notification in
+                        if let window = notification.object as? NSWindow, window.title == "LiteChat" {
+                            session.close()
+                        }
+                    }
+            case .failure(let error):
+                Text(error.localizedDescription).foregroundStyle(.red).padding()
             }
-            .task { await delegate.chat.start() }
-            .onDisappear { delegate.chat.close() }
-            .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { notification in
-                if let window = notification.object as? NSWindow, window.title == "LiteChat" {
-                    delegate.chat.close()
-                }
-            }
+        }
+        .preferredColorScheme(delegate.settings.colorScheme)
+        .tint(delegate.settings.tint)
+        .onAppear {
+            delegate.reopenWindow = { [openWindow] in openWindow(id: "chat") }
+        }
     }
 }
