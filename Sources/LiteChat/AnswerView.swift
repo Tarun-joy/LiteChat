@@ -1,47 +1,91 @@
 import AppKit
 import SwiftUI
+import MarkdownUI
 import LiteChatCore
 
 struct AnswerView: View {
     let answer: String
+    @Environment(\.chatColours) private var colours
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ForEach(Array(AnswerSplitter.split(answer).enumerated()), id: \.offset) { _, block in
-                switch block {
-                case .prose(let text):
-                    Text((try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(text))
-                        .textSelection(.enabled)
-                case .code(let language, let text):
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack {
-                            Text(language ?? "Code").font(.caption).foregroundStyle(.secondary)
-                            Spacer()
-                            CopyButton(text: text, title: "Copy code")
-                        }
-                        ScrollView(.horizontal) {
-                            Text(verbatim: text).font(.system(.body, design: .monospaced)).textSelection(.enabled)
-                        }
-                    }
-                    .padding(8).background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
-                }
+        Markdown(answer)
+            .markdownTheme(theme)
+            .textSelection(.enabled)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var theme: Theme {
+        Theme.gitHub
+            .text {
+                FontSize(14)
+                FontWeight(.regular)
+                ForegroundColor(colours.text)
+                BackgroundColor(nil)
             }
-            CopyButton(text: answer, title: "Copy answer")
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
+            .code {
+                FontSize(13)
+                FontFamilyVariant(.monospaced)
+                BackgroundColor(colours.surface)
+            }
+            .link { ForegroundColor(.blue); UnderlineStyle(.single) }
+            .heading1 { heading($0.label, size: 22) }
+            .heading2 { heading($0.label, size: 20) }
+            .heading3 { heading($0.label, size: 17) }
+            .paragraph { configuration in
+                configuration.label.relativeLineSpacing(.em(0.15)).markdownMargin(top: 0, bottom: 14)
+            }
+            .listItem { configuration in
+                configuration.label.markdownMargin(top: 8)
+            }
+            .codeBlock { configuration in
+                CodeBlockView(language: configuration.language, text: configuration.content)
+                    .markdownMargin(top: 0, bottom: 12)
+            }
+            .table { configuration in
+                ScrollView(.horizontal) {
+                    configuration.label.markdownTableBorderStyle(.init(color: colours.border))
+                        .markdownTableBackgroundStyle(.alternatingRows(colours.window, colours.surface))
+                }.markdownMargin(top: 0, bottom: 12)
+            }
+    }
+
+    private func heading(_ label: some View, size: CGFloat) -> some View {
+        label.markdownTextStyle { FontSize(size); FontWeight(.semibold) }
+            .markdownMargin(top: 12, bottom: 12)
     }
 }
 
-private struct CopyButton: View {
+struct CodeBlockView: View {
+    let language: String?
     let text: String
-    let title: String
+    @Environment(\.chatColours) private var colours
     var body: some View {
-        Button {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(text, forType: .string)
-        } label: {
-            Label(title, systemImage: "doc.on.doc").font(.caption)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(language.map { $0 == "sh" || $0 == "bash" ? "Shell" : $0 } ?? "Code")
+                    .fontWeight(.medium)
+                Spacer()
+                CopyButton(text: text)
+            }.font(.system(size: 12)).foregroundStyle(colours.secondary)
+            ScrollView(.horizontal) {
+                Text(verbatim: text).font(.system(size: 13, design: .monospaced))
+                    .textSelection(.enabled).fixedSize(horizontal: true, vertical: false)
+            }.defaultScrollAnchor(.leading)
         }
-        .buttonStyle(.borderless)
+        .padding(14).chatCard(radius: 8, fill: colours.surface, border: colours.border)
+    }
+}
+
+func copyToPasteboard(_ text: String) {
+    NSPasteboard.general.clearContents()
+    NSPasteboard.general.setString(text, forType: .string)
+}
+
+struct CopyButton: View {
+    let text: String
+    @Environment(\.chatColours) private var colours
+    var body: some View {
+        Button { copyToPasteboard(text) } label: { Label("Copy", systemImage: "doc.on.doc") }
+            .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(colours.secondary)
     }
 }

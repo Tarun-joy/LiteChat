@@ -10,7 +10,9 @@ struct LiteChatApp: App {
         Window("LiteChat", id: "chat") {
             ChatWindow(delegate: delegate)
         }
-        .defaultSize(width: 800, height: 560)
+        .defaultSize(width: 1200, height: 800)
+        .windowStyle(.hiddenTitleBar)
+        .windowResizability(.contentMinSize)
         Settings {
             SettingsView(settings: delegate.settings, hotKeyError: delegate.hotKeyError)
                 .onChange(of: delegate.settings.hotKeyModifier) { delegate.updateHotKey() }
@@ -87,8 +89,9 @@ private struct ChatWindow: View {
                 Text(error.localizedDescription).foregroundStyle(.red).padding()
             }
         }
+        .frame(minWidth: 480, minHeight: 400)
         .preferredColorScheme(delegate.settings.colorScheme)
-        .tint(delegate.settings.tint)
+        .environment(\.chatAccent, delegate.settings.tint)
         .onAppear {
             delegate.reopenWindow = { [openWindow] in openWindow(id: "chat") }
         }

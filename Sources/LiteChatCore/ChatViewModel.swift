@@ -15,6 +15,7 @@ public final class ChatViewModel {
     public var draft = ""
     public var search = "" { didSet { refreshHistory() } }
     public private(set) var history: [HistoryChat] = []
+    public var historySections: HistorySections { HistorySections(chats: history) }
     public private(set) var currentChat: HistoryChat?
     public private(set) var attachments: [ChatAttachment] = []
     public var notice: String?
@@ -189,6 +190,16 @@ public final class ChatViewModel {
         } catch { if lifetime == token { addError(error.localizedDescription) } }
     }
 
+    public func setPinned(_ chat: HistoryChat, pinned: Bool) {
+        do { try store.setPinned(chat.id, pinned: pinned); refreshHistory() }
+        catch { notice = error.localizedDescription }
+    }
+
+    public func setColour(_ chat: HistoryChat, colour: ChatColour?) {
+        do { try store.setColour(chat.id, colour: colour); refreshHistory() }
+        catch { notice = error.localizedDescription }
+    }
+
     public func deleteChat(_ chat: HistoryChat) async {
         guard canChange else { return }
         if currentChat?.id == chat.id {
@@ -272,7 +283,9 @@ public final class ChatViewModel {
     }
 
     public func regenerate() async {
-        if let last = messages.last(where: { $0.role == .user }) { await editAndResend(last, text: last.text) }
+        guard let answer = messages.lastIndex(where: { $0.role == .assistant }),
+              let user = messages[..<answer].last(where: { $0.role == .user }) else { return }
+        await editAndResend(user, text: user.text)
     }
 
     public func stop() async {
