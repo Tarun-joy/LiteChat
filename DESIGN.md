@@ -74,7 +74,12 @@ Dark mode first. Light mode uses matching light greys.
   button.
 - Greeting by local time: `Good morning` (5 to 12), `Good afternoon` (12 to 17),
   `Good evening` (17 to 22), `Late night thoughts` (22 to 5).
-- Composer placeholder: `Ask anything`.
+- Composer: one vertically centred row by default, with `+` on the left, the native
+  text input (`Ask anything`) in the middle, and send/stop on the right. The text
+  grows upward with visual lines (including wrapping) to eight lines, then scrolls
+  with a scrollbar. Buttons stay on the bottom row. Attachment chips sit above the
+  input inside the card. Same rule in the empty state, conversation, pop-out and quick
+  bar. Return sends; Shift+Return adds a line; image paste and drop are supported.
 - Under the composer, right side: provider icon, model name, thinking level (for
   example `GPT-5.6 Luna` then `High`). Thinking level is hidden for models without
   reasoning.
@@ -88,7 +93,8 @@ Dark mode first. Light mode uses matching light greys.
 - Running state: the send button becomes a stop button. `Thinking…` in `secondary`
   before the first text.
 - Pop-out window title bar: a small colour dot (8 pt) before the chat title, and a pin
-  toggle with help text `Float on Top`, both in the native traffic-light toolbar row.
+  toggle with help text `Float on Top`, both in the native traffic-light title bar row.
+  Plain title and pin, with no glass capsule or bubble; the main title is plain too.
   No colour strip, tinted bar or second header row.
   A chat with colour `None` shows no dot.
 - Errors:
@@ -188,7 +194,7 @@ name. Use auto layout. Use realistic sample content, not lorem ipsum.
     760 x 64, radius 14, `surface` with a subtle shadow and `border`. Left: the LiteChat
     mark, then the input. Right: the chat menu `New Chat`, the model menu with provider
     icon, `+`, and the accent send button. Variants: (a) empty,
-    (b) typed text with one image chip under the input, (c) chat menu open with
+    (b) typed text with one image chip above the input, (c) chat menu open with
     `New Chat` and 5 recent titles, (d) light mode.
 
 All sidebars in frames 01 to 16: replace any vertical colour bar on a row with the

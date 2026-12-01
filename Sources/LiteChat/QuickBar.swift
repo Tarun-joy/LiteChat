@@ -13,14 +13,9 @@ struct QuickBarView: View {
     @State private var modelsOpen = false
 
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "bubble.left.fill").font(.system(size: 21)).foregroundStyle(colours.accent)
+        HStack(alignment: .bottom, spacing: 12) {
+            Image(systemName: "bubble.left.fill").font(.system(size: 21)).foregroundStyle(colours.accent).frame(height: 32)
             VStack(alignment: .leading, spacing: 4) {
-                ZStack(alignment: .leading) {
-                    if draft.text.isEmpty { Text("Ask anything").foregroundStyle(colours.secondary).allowsHitTesting(false) }
-                    MessageInput(text: $draft.text, textColour: NSColor(colours.text), send: send, pasteImage: addImage)
-                        .frame(height: 22).accessibilityLabel("Ask anything")
-                }
                 if !draft.attachments.isEmpty {
                     ScrollView(.horizontal) {
                         HStack(spacing: 5) {
@@ -35,6 +30,7 @@ struct QuickBarView: View {
                         }
                     }.frame(height: 35).scrollIndicators(.hidden)
                 }
+                MessageInput(text: $draft.text, rowHeight: 32, send: send, pasteImage: addImage)
             }.frame(maxWidth: .infinity)
             Menu {
                 Button { draft.targetID = nil } label: { choice("New Chat", selected: draft.targetID == nil) }
@@ -43,26 +39,26 @@ struct QuickBarView: View {
                     Button { draft.targetID = row.id } label: { choice(row.title, selected: row.id == draft.targetID) }
                 }
             } label: { Text(draft.recents.first { $0.id == draft.targetID }?.title ?? "New Chat").lineLimit(1).foregroundStyle(colours.secondary) }
-                .menuStyle(.borderlessButton).frame(maxWidth: 125).fixedSize(horizontal: true, vertical: false)
+                .menuStyle(.borderlessButton).frame(maxWidth: 125).fixedSize(horizontal: true, vertical: false).frame(height: 32)
             Button { search = ""; modelsOpen.toggle() } label: {
                 HStack(spacing: 5) {
                     if let model = draft.selectedModel { ProviderIcon(provider: model.provider, icons: icons) }
                     Text(draft.selectedModel?.name ?? "Select model").lineLimit(1)
                     Image(systemName: "chevron.down").font(.system(size: 8)).foregroundStyle(colours.secondary)
                 }
-            }.buttonStyle(.plain).frame(maxWidth: 155).disabled(draft.models.isEmpty)
+            }.buttonStyle(.plain).frame(maxWidth: 155).frame(height: 32).disabled(draft.models.isEmpty)
                 .popover(isPresented: $modelsOpen) {
                     ModelPicker(models: draft.models, selected: draft.selectedModel, search: $search, icons: icons) { model in
                         draft.modelID = model.id; modelsOpen = false
                     }
                 }
-            Button("Attach", systemImage: "plus", action: pickFiles).labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(colours.secondary)
+            Button("Attach", systemImage: "plus", action: pickFiles).labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(colours.secondary).frame(height: 32)
             Button(action: send) {
                 Image(systemName: "arrow.up").font(.system(size: 16, weight: .semibold)).foregroundStyle(colours.dark ? colours.window : .white)
                     .frame(width: 32, height: 32).background(colours.accent, in: Circle())
             }.buttonStyle(.plain).disabled(!draft.canSend).accessibilityLabel("Send")
         }.font(.system(size: 12)).padding(.horizontal, 20).padding(.vertical, 14)
-            .frame(height: draft.attachments.isEmpty ? 64 : 100)
+            .fixedSize(horizontal: false, vertical: true)
             .chatCard(radius: 14, fill: colours.surface, border: colours.border)
             .foregroundStyle(colours.text).tint(colours.accent)
             .dropDestination(for: URL.self) { urls, _ in urls.forEach(attach); return !urls.isEmpty }
@@ -116,7 +112,8 @@ struct QuickBarView: View {
         let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
         if let frame = screen?.visibleFrame {
             let width = min(760, frame.width - 32)
-            panel.setFrame(NSRect(x: frame.midX - width / 2, y: frame.maxY - 100, width: width, height: draft.attachments.isEmpty ? 64 : 100), display: true)
+            let height = panel.frame.height
+            panel.setFrame(NSRect(x: frame.midX - width / 2, y: frame.maxY - 36 - height, width: width, height: height), display: true)
         }
         panel.makeKeyAndOrderFront(nil)
         panel.contentView?.layoutSubtreeIfNeeded()
@@ -128,9 +125,9 @@ struct QuickBarView: View {
         for child in view.subviews { if let editor = editor(in: child) { return editor } }
         return nil
     }
-    func resize() {
+    func resize(to height: CGFloat) {
         var frame = panel.frame
-        let height: CGFloat = draft.attachments.isEmpty ? 64 : 100
+        guard height > 0, abs(frame.height - height) > 0.5 else { return }
         frame.origin.y += frame.height - height; frame.size.height = height
         panel.setFrame(frame, display: true)
     }
@@ -166,7 +163,7 @@ private struct QuickBarHost: View {
     var body: some View {
         QuickBarView(draft: controller.draft, icons: icons, send: controller.send, pickFiles: controller.pickFiles)
             .preferredColorScheme(settings.colorScheme).environment(\.chatAccent, settings.tint)
-            .onChange(of: controller.draft.attachments.count) { controller.resize() }
+            .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { controller.resize(to: $0) }
             .onExitCommand { controller.hide() }
             .alert("LiteChat", isPresented: Binding(get: { controller.draft.notice != nil }, set: { if !$0 { controller.draft.notice = nil } })) {
                 Button("OK") { controller.draft.notice = nil }

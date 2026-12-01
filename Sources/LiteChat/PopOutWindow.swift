@@ -32,6 +32,16 @@ struct PopOutLayout<Conversation: View>: View {
     }
 }
 
+private struct PopOutTitle: View {
+    let row: HistoryChat
+    var body: some View {
+        HStack(spacing: 6) {
+            if let colour = row.colour { Circle().fill(ChatColours.tag(colour)).frame(width: 8, height: 8) }
+            Text(row.title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+        }.frame(maxWidth: 220).fixedSize(horizontal: false, vertical: true)
+    }
+}
+
 @MainActor @Observable final class PopOutController: NSObject, NSWindowDelegate, NSToolbarDelegate {
     let session: WindowSession
     let initialChat: HistoryChat
@@ -42,6 +52,8 @@ struct PopOutLayout<Conversation: View>: View {
     private static let titleItem = NSToolbarItem.Identifier("ChatTitle")
     private static let pinItem = NSToolbarItem.Identifier("FloatOnTop")
     @ObservationIgnored let window: NSWindow
+    @ObservationIgnored private let titleAccessory = NSTitlebarAccessoryViewController()
+    @ObservationIgnored private let pinAccessory = NSTitlebarAccessoryViewController()
     @ObservationIgnored private let changed: () -> Void
     @ObservationIgnored private let closed: () -> Void
     @ObservationIgnored private let historyChanged: () -> Void
@@ -59,6 +71,21 @@ struct PopOutLayout<Conversation: View>: View {
         toolbar.displayMode = .iconOnly
         toolbar.centeredItemIdentifiers = [Self.titleItem]
         window.toolbar = toolbar
+        // AppKit's plain toolbar item style still uses Liquid Glass on macOS 26.
+        // Titlebar accessories keep native controls in the same row without that background.
+        if #available(macOS 26, *) {
+            titleAccessory.layoutAttribute = .left
+            titleAccessory.view = titleView(chat)
+            window.addTitlebarAccessoryViewController(titleAccessory)
+            pinAccessory.layoutAttribute = .right
+            let pin = NSButton(image: NSImage(systemSymbolName: floating ? "pin.fill" : "pin", accessibilityDescription: "Float on Top") ?? NSImage(), target: self, action: #selector(toggleFloating))
+            pin.isBordered = false
+            pin.toolTip = "Float on Top"
+            pin.setAccessibilityLabel("Float on Top")
+            pin.frame = NSRect(x: 0, y: 0, width: 36, height: 28)
+            pinAccessory.view = pin
+            window.addTitlebarAccessoryViewController(pinAccessory)
+        }
         window.isMovableByWindowBackground = true; window.isReleasedWhenClosed = false; window.contentMinSize = NSSize(width: 360, height: 320)
         window.level = floating ? .floating : .normal
         window.contentView = NSHostingView(rootView: PopOutHost(controller: self, settings: settings, icons: icons, models: models))
@@ -67,7 +94,8 @@ struct PopOutLayout<Conversation: View>: View {
         window.delegate = self
     }
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [Self.titleItem, .flexibleSpace, Self.pinItem]
+        if #available(macOS 26, *) { return [] }
+        return [Self.titleItem, .flexibleSpace, Self.pinItem]
     }
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
         toolbarDefaultItemIdentifiers(toolbar)
@@ -89,15 +117,22 @@ struct PopOutLayout<Conversation: View>: View {
         return item
     }
     private func titleView(_ row: HistoryChat) -> NSView {
-        NSHostingView(rootView: HStack(spacing: 6) {
-            if let colour = row.colour { Circle().fill(ChatColours.tag(colour)).frame(width: 8, height: 8) }
-            Text(row.title).font(.system(size: 14, weight: .semibold)).lineLimit(1)
-        }.frame(maxWidth: 250).fixedSize(horizontal: false, vertical: true))
+        let view = NSHostingView(rootView: PopOutTitle(row: row))
+        view.frame.size = view.fittingSize
+        return view
     }
     @objc private func toggleFloating() { floating.toggle() }
     func updateToolbar() {
         let row = session.chat.currentChat ?? initialChat
         window.title = row.title
+        if #available(macOS 26, *) {
+            // Resize the installed accessory rather than replacing its view hierarchy.
+            if let view = titleAccessory.view as? NSHostingView<PopOutTitle> {
+                view.rootView = PopOutTitle(row: row)
+                view.frame.size.width = view.fittingSize.width
+            }
+            (pinAccessory.view as? NSButton)?.image = NSImage(systemSymbolName: floating ? "pin.fill" : "pin", accessibilityDescription: "Float on Top")
+        }
         for item in window.toolbar?.items ?? [] {
             if item.itemIdentifier == Self.titleItem { item.view = titleView(row) }
             if item.itemIdentifier == Self.pinItem {

@@ -102,8 +102,11 @@ The look and feel follow the Claude macOS app. The design brief is `DESIGN.md`.
   checkmark for about 1.5 seconds after copying, then restore their original label.
 - Empty chat: a short time-based greeting with the LiteChat mark, and the composer in
   the centre. The composer moves to the bottom after the first message.
-- Composer: a rounded card. Return sends, Shift+Return makes a new line. A "+" button
-  adds attachments.
+- Composer: a rounded card with one centred row by default: "+", `Ask anything`, and
+  send/stop. It grows upward with the text (including wrapped lines) to eight visible
+  lines, then scrolls with a scrollbar. The buttons stay on the bottom row; attachment
+  chips sit above the input. Return sends, Shift+Return makes a new line. Paste and
+  drop of images work in the composer.
 - Model and thinking level: small menus under the right edge of the composer, with the
   provider icon.
 - Messages: user messages in right-aligned bubbles. Answers as plain text with no
@@ -156,6 +159,8 @@ The look and feel follow the Claude macOS app. The design brief is `DESIGN.md`.
   one of them.
 - Controls: the model menu with the provider icon, `+` for attachments, and paste and
   drop for images. No `Open in New Window` button in the bar.
+- The quick bar input also grows to eight visible lines before scrolling; attachments
+  sit above the input and the controls stay aligned to its bottom row.
 - Return sends. The bar hides, and the chat opens in the main window with the answer
   streaming there. The main window opens if it was closed.
 - The bar hides on Esc, on the hotkey again, and when another app or window gets focus.
@@ -182,8 +187,9 @@ The look and feel follow the Claude macOS app. The design brief is `DESIGN.md`.
 - Option per window: float on top of other apps.
 - Colour tag per chat, shown as a small dot: before the title in the history list, and
   before the title of the pop-out window. The pop-out title, dot, and float-on-top
-  pin are in the native unified toolbar beside the traffic lights, over the same
-  seamless conversation surface. No colour strip anywhere.
+  pin are in the native unified title bar beside the traffic lights, over the same
+  seamless conversation surface. The main and pop-out titles and the pop-out pin are
+  plain, with no glass capsule or bubble. No colour strip anywhere.
 - Pop-out windows reopen where they were when LiteChat starts again.
 
 ### Speed and resources

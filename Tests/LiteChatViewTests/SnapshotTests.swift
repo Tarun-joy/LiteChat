@@ -49,6 +49,11 @@ final class SnapshotTests: XCTestCase {
                 try render(layout.environment(\.colorScheme, scheme).frame(width: width, height: height), to: directory.appending(path: "\(name)-\(suffix).png"))
             }
             try render(ModelPicker(models: models, selected: luna, search: .constant(""), icons: icons, select: { _ in }).environment(\.colorScheme, scheme).frame(width: 244, height: 212), to: directory.appending(path: "models-\(suffix).png"))
+            for count in [0, 1, 3, 12] {
+                let text = (0..<count).map { "Line \($0 + 1) of the draft" }.joined(separator: "\n")
+                let composer = ComposerView(draft: .constant(text), attachments: [], model: luna, models: models, thinking: "high", thinkingLevels: ["off", "high"], running: false, stopping: false, canSend: count > 0, canChange: true, icons: icons, send: {}, stop: {}, attachFile: { _ in }, addImage: { _ in }, removeAttachment: { _ in }, selectModel: { _ in }, selectThinking: { _ in })
+                try render(composer.chatAppearance().environment(\.colorScheme, scheme).frame(width: 520), to: directory.appending(path: "composer-\(count)-\(suffix).png"))
+            }
         }
     }
 

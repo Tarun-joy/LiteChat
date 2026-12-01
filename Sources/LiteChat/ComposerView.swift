@@ -45,19 +45,11 @@ struct ComposerView: View {
                         }
                     }.scrollIndicators(.hidden)
                 }
-                ZStack(alignment: .topLeading) {
-                    if draft.isEmpty {
-                        Text("Ask anything").foregroundStyle(colours.secondary).padding(.top, 1).allowsHitTesting(false)
-                    }
-                    MessageInput(text: $draft, textColour: NSColor(colours.text), send: send, pasteImage: addImage)
-                        .frame(height: max(38, min(100, CGFloat(draft.split(separator: "\n", omittingEmptySubsequences: false).count) * 19 + 8)))
-                        .accessibilityLabel("Ask anything")
-                }
-                HStack {
+                HStack(alignment: .bottom, spacing: 10) {
                     Button("Attach", systemImage: "plus") { pickingFiles = true }
                         .labelStyle(.iconOnly).buttonStyle(.plain).font(.system(size: 17)).foregroundStyle(colours.secondary)
-                        .help("Attach files")
-                    Spacer()
+                        .frame(width: 26, height: 26).help("Attach files")
+                    MessageInput(text: $draft, send: send, pasteImage: addImage)
                     Button(action: running ? stop : send) {
                         Image(systemName: running ? "stop.fill" : "arrow.up")
                             .font(.system(size: 13, weight: .semibold)).foregroundStyle(colours.dark ? colours.window : .white)
@@ -155,11 +147,67 @@ struct ModelPicker: View {
     }
 }
 
+/// Measure visual lines with the same TextKit settings as the editor, including wrapping and trailing newlines.
+@MainActor enum ComposerHeight {
+    static let font = NSFont.systemFont(ofSize: 14)
+    static let lineHeight = ceil(NSLayoutManager().defaultLineHeight(for: font))
+    static let maximumLines = 8
+
+    static func lineCount(text: String, width: CGFloat) -> Int {
+        let storage = NSTextStorage(string: text, attributes: [.font: font])
+        let layout = NSLayoutManager()
+        let container = NSTextContainer(containerSize: NSSize(width: max(1, width), height: CGFloat.greatestFiniteMagnitude))
+        container.lineFragmentPadding = 0
+        storage.addLayoutManager(layout)
+        layout.addTextContainer(container)
+        layout.ensureLayout(for: container)
+        var count = 0
+        layout.enumerateLineFragments(forGlyphRange: layout.glyphRange(for: container)) { _, _, _, _, _ in count += 1 }
+        if layout.extraLineFragmentTextContainer != nil { count += 1 }
+        return max(1, count)
+    }
+
+    static func height(lines: Int, rowHeight: CGFloat = 26) -> CGFloat {
+        rowHeight + CGFloat(min(max(1, lines), maximumLines) - 1) * lineHeight
+    }
+}
+
+struct MessageInput: View {
+    @Binding var text: String
+    var rowHeight: CGFloat = 26
+    let send: () -> Void
+    let pasteImage: (Data) -> Void
+    @Environment(\.chatColours) private var colours
+    @State private var width: CGFloat = 300
+
+    var body: some View {
+        let lines = ComposerHeight.lineCount(text: text, width: width)
+        let inset = (rowHeight - ComposerHeight.lineHeight) / 2
+        ZStack(alignment: .topLeading) {
+            if text.isEmpty {
+                Text("Ask anything").font(.system(size: 14)).foregroundStyle(colours.secondary)
+                    .padding(.top, inset).allowsHitTesting(false)
+            }
+            NativeMessageInput(text: $text, textColour: NSColor(colours.text), inset: inset,
+                               scrolls: lines > ComposerHeight.maximumLines, send: send, pasteImage: pasteImage)
+                // Leave the bottom inset outside the viewport when scrolling so a
+                // ninth line cannot peek through beneath the eighth.
+                .padding(.bottom, lines > ComposerHeight.maximumLines ? inset : 0)
+                .accessibilityLabel("Ask anything")
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: ComposerHeight.height(lines: lines, rowHeight: rowHeight))
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { if $0 > 0 { width = $0 } }
+    }
+}
+
 /// NSTextView supplies native multiline editing, IME, and pasteboard handling; Return alone is a send action.
-struct MessageInput: NSViewRepresentable {
+private struct NativeMessageInput: NSViewRepresentable {
     @Environment(\.isEnabled) private var isEnabled
     @Binding var text: String
     let textColour: NSColor
+    let inset: CGFloat
+    let scrolls: Bool
     let send: () -> Void
     let pasteImage: (Data) -> Void
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -167,8 +215,8 @@ struct MessageInput: NSViewRepresentable {
         let editor = InputTextView(frame: NSRect(x: 0, y: 0, width: 100, height: 38))
         editor.isRichText = false
         editor.drawsBackground = false
-        editor.font = .systemFont(ofSize: 14)
-        editor.textContainerInset = .zero
+        editor.font = ComposerHeight.font
+        editor.textContainerInset = NSSize(width: 0, height: inset)
         editor.textContainer?.lineFragmentPadding = 0
         editor.isVerticallyResizable = true
         editor.isHorizontallyResizable = false
@@ -179,8 +227,9 @@ struct MessageInput: NSViewRepresentable {
         editor.delegate = context.coordinator
         let scroll = NSScrollView()
         scroll.drawsBackground = false
-        scroll.hasVerticalScroller = true
-        scroll.autohidesScrollers = true
+        scroll.scrollerStyle = .legacy
+        scroll.hasVerticalScroller = scrolls
+        scroll.autohidesScrollers = false
         scroll.documentView = editor
         return scroll
     }
@@ -188,6 +237,7 @@ struct MessageInput: NSViewRepresentable {
         context.coordinator.parent = self
         guard let editor = scroll.documentView as? InputTextView else { return }
         if editor.string != text { editor.string = text }
+        scroll.hasVerticalScroller = scrolls
         editor.isEditable = isEnabled
         editor.textColor = textColour
         editor.insertionPointColor = textColour
@@ -195,8 +245,8 @@ struct MessageInput: NSViewRepresentable {
         editor.pasteImage = pasteImage
     }
     final class Coordinator: NSObject, NSTextViewDelegate {
-        var parent: MessageInput
-        init(_ parent: MessageInput) { self.parent = parent }
+        var parent: NativeMessageInput
+        init(_ parent: NativeMessageInput) { self.parent = parent }
         func textDidChange(_ notification: Notification) {
             if let editor = notification.object as? NSTextView { parent.text = editor.string }
         }

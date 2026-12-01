@@ -39,9 +39,27 @@ final class WindowMotionTests: XCTestCase {
         XCTAssertEqual(controller.window.title, row.title)
         XCTAssertEqual(controller.window.toolbarStyle, .unified)
         XCTAssertEqual(controller.window.titlebarSeparatorStyle, .none)
-        XCTAssertTrue(toolbar.items.contains { $0.itemIdentifier.rawValue == "ChatTitle" })
-        let pin = try XCTUnwrap(toolbar.items.first { $0.itemIdentifier.rawValue == "FloatOnTop" })
-        XCTAssertEqual(pin.label, "Float on Top")
+        if #available(macOS 26, *) {
+            let accessories = controller.window.titlebarAccessoryViewControllers
+            let title = try XCTUnwrap(accessories.first { $0.layoutAttribute == .left })
+            let pin = try XCTUnwrap(accessories.first { $0.layoutAttribute == .right }?.view as? NSButton)
+            XCTAssertGreaterThan(title.view.frame.width, 0)
+            XCTAssertFalse(pin.isBordered)
+            XCTAssertEqual(pin.toolTip, "Float on Top")
+            XCTAssertTrue(toolbar.items.isEmpty)
+            XCTAssertEqual(pin.action, NSSelectorFromString("toggleFloating"))
+            let titleFrame = title.view.convert(title.view.bounds, to: nil)
+            let pinFrame = pin.convert(pin.bounds, to: nil)
+            let lights = try XCTUnwrap(controller.window.standardWindowButton(.closeButton))
+            let lightsFrame = lights.convert(lights.bounds, to: nil)
+            print("Header frames: title \(titleFrame), pin \(pinFrame), traffic lights \(lightsFrame)")
+            XCTAssertEqual(titleFrame.midY, lightsFrame.midY, accuracy: 3)
+            XCTAssertEqual(pinFrame.midY, lightsFrame.midY, accuracy: 3)
+        } else {
+            XCTAssertTrue(toolbar.items.contains { $0.itemIdentifier.rawValue == "ChatTitle" })
+            let pin = try XCTUnwrap(toolbar.items.first { $0.itemIdentifier.rawValue == "FloatOnTop" })
+            XCTAssertEqual(pin.label, "Float on Top")
+        }
         let start = controller.window.frame.origin
         for i in 1...120 {
             controller.window.setFrameOrigin(NSPoint(x: start.x + CGFloat(i % 40), y: start.y))
