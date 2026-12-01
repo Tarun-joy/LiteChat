@@ -34,10 +34,11 @@ struct MainChatLayout<Sidebar: View, Conversation: View>: View {
             .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
             .toolbar {
                 if let copyLink {
-                    ToolbarItem(placement: .primaryAction) {
-                        CopyFeedbackButton(title: "Copy Link", systemImage: "link", action: copyLink)
-                            .labelStyle(.titleAndIcon).help("Copy Link")
-                            .id(title)
+                    if #available(macOS 26, *) {
+                        ToolbarItem(placement: .primaryAction) { copyLinkButton(copyLink) }
+                            .sharedBackgroundVisibility(.hidden)
+                    } else {
+                        ToolbarItem(placement: .primaryAction) { copyLinkButton(copyLink) }
                     }
                 }
             }
@@ -71,6 +72,12 @@ struct MainChatLayout<Sidebar: View, Conversation: View>: View {
         Button("Toggle Sidebar", systemImage: "sidebar.left") {
             visibility = visibility == .detailOnly ? .all : .detailOnly
         }.help("Toggle Sidebar")
+    }
+
+    private func copyLinkButton(_ copyLink: @escaping () -> Void) -> some View {
+        CopyFeedbackButton(title: "Copy Link", systemImage: "link", action: copyLink)
+            .labelStyle(.titleAndIcon).help("Copy Link")
+            .id(title)
     }
 }
 
