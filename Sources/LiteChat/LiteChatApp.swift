@@ -92,6 +92,8 @@ private struct ChatWindow: View {
         .frame(minWidth: 480, minHeight: 400)
         .preferredColorScheme(delegate.settings.colorScheme)
         .environment(\.chatAccent, delegate.settings.tint)
+        .environment(\.treeAnswerStyle, TreeAnswerStyle(colourEnabled: delegate.settings.colourTreeAnswers,
+                                                        preset: TreeColourRules.resolve(delegate.settings.colourPreset)))
         .onAppear {
             delegate.reopenWindow = { [openWindow] in openWindow(id: "chat") }
         }

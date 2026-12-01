@@ -8,10 +8,17 @@ struct AnswerView: View {
     @Environment(\.chatColours) private var colours
 
     var body: some View {
-        Markdown(answer)
-            .markdownTheme(theme)
-            .textSelection(.enabled)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(Array(TreeAnswerParser.split(answer).enumerated()), id: \.offset) { _, section in
+                switch section {
+                case .markdown(let text):
+                    if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        Markdown(text).markdownTheme(theme).textSelection(.enabled)
+                    }
+                case .tree(let tree): TreeAnswerView(tree: tree)
+                }
+            }
+        }.frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var theme: Theme {
@@ -59,6 +66,7 @@ struct CodeBlockView: View {
     let language: String?
     let text: String
     @Environment(\.chatColours) private var colours
+    @Environment(\.treeAnswerStyle) private var treeStyle
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
@@ -68,7 +76,8 @@ struct CodeBlockView: View {
                 CopyButton(text: text)
             }.font(.system(size: 12)).foregroundStyle(colours.secondary)
             ScrollView(.horizontal) {
-                Text(verbatim: text).font(.system(size: 13, design: .monospaced))
+                Text(visualCodeText(text, enabled: treeStyle.colourEnabled && VisualCodeColours.isVisual(text, language: language), preset: treeStyle.preset, textColour: colours.text))
+                    .font(.system(size: 13, design: .monospaced))
                     .textSelection(.enabled).fixedSize(horizontal: true, vertical: false)
             }.defaultScrollAnchor(.leading)
         }
