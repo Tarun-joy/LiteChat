@@ -117,3 +117,31 @@ Each step ends with a check that I run before the next step starts.
 
 See "Deferred" in `REQUIREMENTS.md`. This plan also leaves out syntax colours, an index
 rebuild, and automatic updates.
+
+## Version 1.1 build
+
+Status: approved on 2026-11-30 (CST). Sources: `REQUIREMENTS.md` (version 1.1 sections),
+`DESIGN.md`, and the frame exports in `docs/design/` (Figma file
+`iQ7ZgUi8o619Y8LfTqtXqB`, page "LiteChat 1.1").
+
+### Shape changes
+
+- One `WindowSession` per chat window: its own `EngineClient` (`pi` process) and its own
+  `ChatViewModel`. The main window and every pop-out window each own one.
+- One shared `HistoryStore` for the app. A chat is open in at most one window.
+- The quick bar owns no engine. It hands its draft, target chat, model and attachments
+  to the main window.
+- `HistoryStore` gains `pinned` and `colour` columns through an in-place migration of the
+  existing `index.sqlite`.
+- Answer rendering: `MarkdownUI` 2.4.1 for plain answers, and LiteChat's own tree view
+  for tree answers (parsed rows, connectors drawn as lines, colours ported from
+  `~/.pi/agent/extensions/ui-tree-response-style`).
+
+### Stages
+
+| Stage | Work | Check |
+|---|---|---|
+| A | Window sessions, store migration, new settings (answer format, tree colours), engine start with the answer format. | Unit tests; live test that `My Pi style` and `Plain` reach `pi`. |
+| B | Main window redesign: sidebar, header, greeting, composer, model and thinking under the composer, bubbles, Markdown answers, hover actions, inline edit, running and error states, light and dark tokens, resizing and sidebar auto-hide. | Tests for view models; app starts; rendered snapshots compared with `docs/design/`. |
+| C | Tree answers: parser, block card, hidden `Answer` root, continuous connectors, nested blocks, even rhythm, colour presets. | Parser and colour tests ported from the Pi extension fixtures; snapshot of frame 13 content. |
+| D | Pop-out windows, quick bar, Settings tabs, README and DMG. | Live test with two windows answering; quick bar hand-off test; DMG start check. |
