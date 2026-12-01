@@ -88,7 +88,7 @@ Text and secondary text meet WCAG AA (4.5:1) on window and surface in all palett
 - Sidebar bottom right: plain secondary `gearshape` button with help `Settings`.
   Menu sections: `Theme` (`System`, `Light`, `Dark`, `Ember`, `Paper`, `Midnight`, `Forest`, `Sand`, `Rose`), `Accent Colour` (`Default`,
   `Orange`, `Blue`, `Purple`, `Pink`, `Green`, `Graphite`; `Custom` if a different
-  colour is set). Current choices have checkmarks. All themes show a rounded tile with window colour and accent dot; accent choices show original-colour swatches. After a divider, `Settings…` opens the full Settings window. Both menus
+  colour is set). Current choices have checkmarks. Theme and accent choices in this menu and Settings use non-template 14 × 14 pt rounded-square tiles (3 pt radius, 1 pt subtle border): themes fill with the window colour and an accent inner square; accents fill solid with the accent colour. After a divider, `Settings…` opens the full Settings window. Both menus
   share the Settings window's appearance values.
 - Colour submenu: `None`, `Yellow`, `Green`, `Blue`, `Pink`, `Purple`, `Grey`.
 - Header: chat title, icon-only `link` button with help `Copy Link`, in the unified toolbar without a bubble.
@@ -148,7 +148,7 @@ Text and secondary text meet WCAG AA (4.5:1) on window and surface in all palett
   `My Pi style`, `Custom`; for `Custom`, an editor below it; for `My Pi style`, the
   caption `Uses ~/.pi/agent/APPEND_SYSTEM.md`; hint
   `Changes apply when no answer is running.`), `Appearance` (`Theme`: `System`,
-  `Light`, `Dark`, `Ember`, `Paper`, `Midnight`, `Forest`, `Sand`, `Rose` with colour tiles; `Accent Colour` with `Use Default`; `Colour Tree Answers` toggle;
+  `Light`, `Dark`, `Ember`, `Paper`, `Midnight`, `Forest`, `Sand`, `Rose` with the same rounded-square colour tiles as the menu; `Accent Colour` with a solid rounded-square tile and `Use Default`; `Colour Tree Answers` toggle;
   `Colour Preset` with `Same as Pi`, `Semantic`, `Vivid`, `Soft`, `Accessible`,
   `Mono`), `Shortcut` (`Show Quick Bar` with modifier and key menus).
 - Missing Pi style file note in Settings:

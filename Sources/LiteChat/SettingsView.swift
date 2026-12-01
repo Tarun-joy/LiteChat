@@ -20,16 +20,18 @@ extension ChatSettings {
     }
 
     static func image(background: UInt32, accent: UInt32? = nil) -> NSImage {
-        let size = NSSize(width: 16, height: 16)
+        let size = NSSize(width: 14, height: 14)
         let image = NSImage(size: size)
         image.lockFocus()
         NSColor(ChatColours.rgb(background)).setFill()
-        NSBezierPath(roundedRect: NSRect(origin: .zero, size: size), xRadius: 4, yRadius: 4).fill()
+        NSBezierPath(roundedRect: NSRect(origin: .zero, size: size), xRadius: 3, yRadius: 3).fill()
         NSColor.gray.withAlphaComponent(0.55).setStroke()
-        NSBezierPath(roundedRect: NSRect(x: 0.5, y: 0.5, width: 15, height: 15), xRadius: 4, yRadius: 4).stroke()
+        let border = NSBezierPath(roundedRect: NSRect(x: 0.5, y: 0.5, width: 13, height: 13), xRadius: 2.5, yRadius: 2.5)
+        border.lineWidth = 1
+        border.stroke()
         if let accent {
             NSColor(ChatColours.rgb(accent)).setFill()
-            NSBezierPath(ovalIn: NSRect(x: 5, y: 5, width: 6, height: 6)).fill()
+            NSBezierPath(roundedRect: NSRect(x: 3, y: 3, width: 8, height: 8), xRadius: 1, yRadius: 1).fill()
         }
         image.unlockFocus()
         image.isTemplate = false
@@ -200,6 +202,13 @@ struct AppearanceSettings: View {
                         guard let rgb = NSColor(color).usingColorSpace(.sRGB) else { return }
                         settings.accent = String(format: "%02X%02X%02X", Int((rgb.redComponent * 255).rounded()), Int((rgb.greenComponent * 255).rounded()), Int((rgb.blueComponent * 255).rounded()))
                     }), supportsOpacity: false).labelsHidden()
+                        // Keep the native colour picker and replace only its circular artwork.
+                        .overlay {
+                            ZStack {
+                                colours.surface
+                                Image(nsImage: AppearanceTile.image(background: settings.accent.flatMap { UInt32($0, radix: 16) } ?? colours.palette.accent))
+                            }.allowsHitTesting(false).accessibilityHidden(true)
+                        }
                     Button("Use Default") { settings.accent = nil }.disabled(settings.accent == nil)
                 }
                 HStack { Text("Colour Tree Answers"); Spacer(); Toggle("Colour Tree Answers", isOn: $settings.colourTreeAnswers).labelsHidden().toggleStyle(.switch).controlSize(.small) }

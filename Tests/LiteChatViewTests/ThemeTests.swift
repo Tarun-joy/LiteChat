@@ -34,16 +34,27 @@ final class ThemeTests: XCTestCase {
         let menu = coordinator.menu()
         for theme in ChatTheme.allCases {
             let item = try XCTUnwrap(menu.item(withTitle: theme.rawValue))
-            XCTAssertFalse(try XCTUnwrap(item.image).isTemplate)
+            let image = try XCTUnwrap(item.image)
+            XCTAssertFalse(image.isTemplate)
+            XCTAssertEqual(image.size, NSSize(width: 14, height: 14))
         }
         let blue = try XCTUnwrap(menu.item(withTitle: "Blue")?.image)
         XCTAssertFalse(blue.isTemplate)
+        XCTAssertEqual(blue.size, NSSize(width: 14, height: 14))
         let bitmap = try XCTUnwrap(NSBitmapImageRep(data: XCTUnwrap(blue.tiffRepresentation)))
         let pixel = try XCTUnwrap(bitmap.colorAt(x: bitmap.pixelsWide / 2, y: bitmap.pixelsHigh / 2)?.usingColorSpace(.sRGB))
         XCTAssertGreaterThan(pixel.blueComponent - pixel.redComponent, 0.65)
+        let accentQuarter = try XCTUnwrap(bitmap.colorAt(x: bitmap.pixelsWide / 6, y: bitmap.pixelsHigh / 6)?.usingColorSpace(.sRGB))
+        XCTAssertGreaterThan(accentQuarter.blueComponent - accentQuarter.redComponent, 0.65, "Accent fills the square rather than a small central dot")
+        let corner = try XCTUnwrap(bitmap.colorAt(x: 0, y: 0))
+        XCTAssertLessThan(corner.alphaComponent, 0.5, "Rounded corner remains transparent")
         let forest = try XCTUnwrap(menu.item(withTitle: "Forest")?.image)
         let tile = try XCTUnwrap(NSBitmapImageRep(data: XCTUnwrap(forest.tiffRepresentation)))
         let centre = try XCTUnwrap(tile.colorAt(x: tile.pixelsWide / 2, y: tile.pixelsHigh / 2)?.usingColorSpace(.sRGB))
         XCTAssertGreaterThan(centre.greenComponent - centre.redComponent, 0.08)
+        let innerCorner = try XCTUnwrap(tile.colorAt(x: tile.pixelsWide * 2 / 7, y: tile.pixelsHigh * 2 / 7)?.usingColorSpace(.sRGB))
+        XCTAssertGreaterThan(innerCorner.greenComponent, 0.65, "Theme accent is a filled inner square")
+        let outer = try XCTUnwrap(tile.colorAt(x: tile.pixelsWide / 7, y: tile.pixelsHigh / 2)?.usingColorSpace(.sRGB))
+        XCTAssertLessThan(outer.greenComponent, 0.25, "Theme window colour surrounds accent")
     }
 }
