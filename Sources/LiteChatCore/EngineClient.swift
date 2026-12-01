@@ -8,6 +8,7 @@ public struct EngineConfiguration: Sendable {
     public var thinking = "off"
     public var model = "openai-codex/gpt-5.6-luna"
     public var logFile: URL?
+    public var workspace = FileManager.default.homeDirectoryForCurrentUser.appending(path: "LiteChat Workspace")
 
     public init(sessionDirectory: URL, logFile: URL? = nil) {
         self.sessionDirectory = sessionDirectory
@@ -36,6 +37,7 @@ public final class EngineClient {
     @ObservationIgnored private var configuration: EngineConfiguration
     public var systemPrompt: String { configuration.systemPrompt }
     public private(set) var appendSystemPrompt: AppendSystemPrompt = .plain
+    public private(set) var tools = ChatTools()
     @ObservationIgnored private let log: DiagnosticLog
     @ObservationIgnored private let resolveExecutables: () async throws -> EngineExecutables
 
@@ -50,6 +52,7 @@ public final class EngineClient {
     }
 
     public var sessionDirectory: URL { configuration.sessionDirectory }
+    var processIdentifier: Int32? { process?.processIdentifier }
 
     public func logIconDirectory(_ url: URL?) {
         log.write("Icon directory: \(url?.absoluteString ?? "missing")")
@@ -70,10 +73,12 @@ public final class EngineClient {
         log.write(succeeded ? "Global hotkey registered" : "Global hotkey registration failed")
     }
 
-    public func start(systemPrompt: String? = nil, appendSystemPrompt: AppendSystemPrompt? = nil) async throws {
+    public func start(systemPrompt: String? = nil, appendSystemPrompt: AppendSystemPrompt? = nil, tools: ChatTools = .init(), sessionPath: String? = nil) async throws {
         guard state != .starting, process == nil else { return }
         if let systemPrompt { configuration.systemPrompt = systemPrompt }
         self.appendSystemPrompt = appendSystemPrompt ?? AnswerFormat.piStyle.appendPrompt()
+        self.tools = tools
+        let started = ProcessInfo.processInfo.systemUptime
         let run = UUID()
         generation = run
         state = .starting
@@ -86,12 +91,12 @@ public final class EngineClient {
             guard generation == run else { throw EngineError.stopped }
             try Task.checkCancellation()
             log.write("Pi path: \(executables.pi.path); Node path: \(executables.node.path)")
-            try launch(executables, run: run)
+            try launch(executables, run: run, sessionPath: sessionPath)
             let response = try await command("get_available_models")
             guard generation == run else { throw EngineError.stopped }
             guard let available = response?["models"]?.array else { throw EngineError.invalidResponse }
             models = available
-            log.write("Engine ready; model count: \(available.count)")
+            log.write("Engine ready; model count: \(available.count); start seconds: \(ProcessInfo.processInfo.systemUptime - started)")
             state = .ready(modelCount: available.count)
         } catch {
             if generation == run {
@@ -104,16 +109,42 @@ public final class EngineClient {
         }
     }
 
-    private func launch(_ executables: EngineExecutables, run: UUID) throws {
+    // Only inspect session metadata, never the transcript. Pi's --fork copies the
+    // full session to the current cwd with a fresh header and parentSession link.
+    func needsWorkspaceFork(_ path: String) throws -> Bool {
+        let handle = try FileHandle(forReadingFrom: URL(fileURLWithPath: path))
+        defer { try? handle.close() }
+        let data = try handle.read(upToCount: 8192) ?? Data()
+        guard let end = data.firstIndex(of: 10),
+              let header = try? JSONDecoder().decode(JSONValue.self, from: data[..<end]),
+              header["type"]?.string == "session", let cwd = header["cwd"]?.string else { throw EngineError.invalidResponse }
+        return URL(fileURLWithPath: cwd).resolvingSymlinksInPath().path != configuration.workspace.resolvingSymlinksInPath().path
+    }
+
+    private func launch(_ executables: EngineExecutables, run: UUID, sessionPath: String?) throws {
         let child = Process()
         let stdin = Pipe(), stdout = Pipe()
         child.executableURL = executables.pi
-        child.arguments = ["--mode", "rpc", "--session-dir", configuration.sessionDirectory.path,
-                           "--system-prompt", configuration.systemPrompt,
-                           "--append-system-prompt", appendSystemPrompt.argument,
-                           "--thinking", configuration.thinking, "--model", configuration.model,
-                           "--no-extensions", "--no-mcp", "--no-skills", "--no-prompt-templates",
-                           "--no-themes", "--no-context-files", "--no-tools", "--offline"]
+        var arguments = ["--mode", "rpc", "--session-dir", configuration.sessionDirectory.path,
+                         "--system-prompt", configuration.systemPrompt,
+                         "--append-system-prompt", appendSystemPrompt.argument,
+                         "--thinking", configuration.thinking, "--model", configuration.model]
+        if !tools.enabled {
+            arguments += ["--no-extensions", "--no-mcp", "--no-skills", "--no-prompt-templates",
+                          "--no-themes", "--no-context-files", "--no-tools", "--offline"]
+        } else if tools.permission == .readOnly {
+            arguments += ["--tools", "read,grep,find,ls,web_search,fetch_content,get_search_content,source_check",
+                          "--exclude-tools", "mcp__*"]
+        } else {
+            // Pi restores the transcript's old tool loadout if no --tools is given.
+            // Its unrestricted wildcard activates all tools, including after lean/read-only turns.
+            arguments += ["--tools", "*"]
+        }
+        if let sessionPath {
+            arguments += [try needsWorkspaceFork(sessionPath) ? "--fork" : "--session", sessionPath]
+        }
+        child.arguments = arguments
+        child.currentDirectoryURL = configuration.workspace
         var environment = ProcessInfo.processInfo.environment
         environment["PATH"] = executables.path
         child.environment = environment
@@ -128,6 +159,7 @@ public final class EngineClient {
         let writeHandle = stdin.fileHandleForWriting
         do {
             try FileManager.default.createDirectory(at: configuration.sessionDirectory, withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(at: configuration.workspace, withIntermediateDirectories: true)
             guard fcntl(writeHandle.fileDescriptor, F_SETNOSIGPIPE, 1) != -1 else { throw EngineError.launchFailed }
             try child.run()
         } catch { throw EngineError.launchFailed }

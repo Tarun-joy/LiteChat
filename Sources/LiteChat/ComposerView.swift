@@ -22,8 +22,11 @@ struct ComposerView: View {
     let removeAttachment: (UUID) -> Void
     let selectModel: (ChatModel) -> Void
     let selectThinking: (String) -> Void
+    var tools = ChatTools()
+    var selectTools: (ChatTools) -> Void = { _ in }
     @Environment(\.chatColours) private var colours
     @State private var pickingFiles = false
+    @State private var showAttachments = false
     @State private var showModels = false
     @State private var modelSearch = ""
 
@@ -46,9 +49,16 @@ struct ComposerView: View {
                     }.scrollIndicators(.hidden)
                 }
                 HStack(alignment: .bottom, spacing: 10) {
-                    Button("Attach", systemImage: "plus") { pickingFiles = true }
+                    Button("Attach files and tools", systemImage: "plus") { showAttachments.toggle() }
                         .labelStyle(.iconOnly).buttonStyle(.plain).font(.system(size: 17)).foregroundStyle(colours.secondary)
-                        .frame(width: 26, height: 26).help("Attach files")
+                        .frame(width: 26, height: 26)
+                        .popover(isPresented: $showAttachments, arrowEdge: .top) {
+                            ComposerToolsMenu(tools: tools, canChange: canChange, attach: {
+                                showAttachments = false; pickingFiles = true
+                            }, selectTools: { choice in
+                                showAttachments = false; selectTools(choice)
+                            })
+                        }
                     MessageInput(text: $draft, send: send, pasteImage: addImage)
                     Button(action: running ? stop : send) {
                         Image(systemName: running ? "stop.fill" : "arrow.up")
@@ -59,6 +69,9 @@ struct ComposerView: View {
                 }
             }.padding(14).chatCard(radius: 14, fill: colours.surface, border: colours.border)
             HStack(spacing: 10) {
+                if tools.enabled {
+                    Image(systemName: "wrench").foregroundStyle(colours.secondary).accessibilityLabel("Tools on")
+                }
                 Button { modelSearch = ""; showModels.toggle() } label: {
                     HStack(spacing: 6) {
                         if let model { ProviderIcon(provider: model.provider, icons: icons) }
@@ -89,6 +102,28 @@ struct ComposerView: View {
         }
         .dropDestination(for: URL.self) { urls, _ in urls.forEach(attachFile); return !urls.isEmpty }
         .dropDestination(for: DroppedImage.self) { images, _ in images.forEach { addImage($0.data) }; return !images.isEmpty }
+    }
+}
+
+struct ComposerToolsMenu: View {
+    let tools: ChatTools
+    let canChange: Bool
+    let attach: () -> Void
+    let selectTools: (ChatTools) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Button("Attach Files…", action: attach)
+            Toggle("Tools", isOn: Binding(get: { tools.enabled }, set: {
+                selectTools(ChatTools(enabled: $0, permission: tools.permission))
+            })).toggleStyle(.switch).disabled(!canChange)
+            Picker("Permission", selection: Binding(get: { tools.permission }, set: {
+                selectTools(ChatTools(enabled: tools.enabled, permission: $0))
+            })) {
+                Text("Read only").tag(ToolPermission.readOnly)
+                Text("Read & write").tag(ToolPermission.readWrite)
+            }.labelsHidden().pickerStyle(.segmented).disabled(!canChange || !tools.enabled)
+        }.padding(12).frame(width: 225).chatAppearance()
     }
 }
 

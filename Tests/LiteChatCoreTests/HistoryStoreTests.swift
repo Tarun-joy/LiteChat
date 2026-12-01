@@ -42,6 +42,37 @@ final class HistoryStoreTests: XCTestCase {
         XCTAssertEqual(try reopened.recentChats(), [original])
     }
 
+    func testMigratesVersionThreeToolsAndPersistsAcrossFork() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let url = root.appending(path: "index.sqlite")
+        let id = UUID()
+        var db: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(url.path, &db), SQLITE_OK)
+        XCTAssertEqual(sqlite3_exec(db, """
+            CREATE TABLE chats (id TEXT PRIMARY KEY, title TEXT NOT NULL, path TEXT NOT NULL, provider TEXT NOT NULL, model TEXT NOT NULL, created REAL NOT NULL, updated REAL NOT NULL, pinned INTEGER NOT NULL DEFAULT 0, colour TEXT, renamed INTEGER NOT NULL DEFAULT 0);
+            INSERT INTO chats VALUES ('\(id.uuidString)', 'Manual title', '/saved', 'p', 'm', 100, 200, 1, 'green', 1);
+            PRAGMA user_version=3;
+            """, nil, nil, nil), SQLITE_OK)
+        sqlite3_close(db)
+        let store = try HistoryStore(url: url)
+        var row = try XCTUnwrap(store.chat(id))
+        XCTAssertEqual(row.tools, .init())
+        try store.setTools(id, tools: .init(enabled: true, permission: .readWrite))
+        row.sessionPath = "/fork"
+        try store.save(row, messageTexts: ["body"])
+        let reopened = try HistoryStore(url: url)
+        XCTAssertEqual(try reopened.chat(id)?.tools, .init(enabled: true, permission: .readWrite))
+        XCTAssertEqual(try reopened.chat(id)?.sessionPath, "/fork")
+        XCTAssertEqual(try reopened.chat(id)?.title, "Manual title")
+        try reopened.setTools(id, tools: .init(enabled: false, permission: .readWrite))
+        XCTAssertEqual(try store.chat(id)?.tools, .init(enabled: false, permission: .readWrite))
+        let new = HistoryChat(title: "New", sessionPath: "/new", provider: "p", modelID: "m", tools: .init(enabled: true))
+        try store.save(new, messageTexts: ["new"])
+        XCTAssertEqual(try reopened.chat(new.id)?.tools, .init(enabled: true))
+    }
+
     func testRenameProtectsTitleFromStaleEngineSnapshots() throws {
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

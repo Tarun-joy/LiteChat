@@ -17,6 +17,7 @@ public final class ChatViewModel {
     public private(set) var history: [HistoryChat] = []
     public var historySections: HistorySections { HistorySections(chats: history) }
     public private(set) var currentChat: HistoryChat?
+    public private(set) var tools = ChatTools()
     public private(set) var attachments: [ChatAttachment] = []
     public var notice: String?
     public private(set) var messages: [ChatMessage] = []
@@ -68,17 +69,19 @@ public final class ChatViewModel {
         } catch { if lifetime == token { addError(error.localizedDescription) } }
     }
 
-    private func connect(lifetime token: UUID) async throws {
+    private func connect(lifetime token: UUID, tools: ChatTools? = nil, sessionPath: String? = nil) async throws {
         let settings = ChatSettings(defaults: defaults)
-        try await engine.start(systemPrompt: settings.systemPrompt, appendSystemPrompt: settings.appendSystemPrompt)
+        if let sessionPath, !isPrivatePath(sessionPath) { throw EngineError.invalidResponse }
+        try await engine.start(systemPrompt: settings.systemPrompt, appendSystemPrompt: settings.appendSystemPrompt,
+                               tools: tools ?? self.tools, sessionPath: sessionPath)
         guard lifetime == token else { return }
         let events = engine.events
         eventTask = Task { [weak self] in
             for await event in events {
-                guard let self, self.lifetime == token else { return }
+                guard let self, self.lifetime == token, !Task.isCancelled else { return }
                 await self.receive(event)
             }
-            guard let self, self.lifetime == token else { return }
+            guard let self, self.lifetime == token, !Task.isCancelled else { return }
             self.finishOffline()
         }
         try await applyDefault(lifetime: token)
@@ -89,6 +92,21 @@ public final class ChatViewModel {
         let settings = ChatSettings(defaults: defaults)
         guard canChange, !inputLocked, settings.systemPrompt != engine.systemPrompt || settings.appendSystemPrompt != engine.appendSystemPrompt else { return }
         await restoreAfterRestart()
+    }
+
+    public func setTools(_ tools: ChatTools) async {
+        guard canChange, !inputLocked, self.tools != tools else { return }
+        do {
+            if let id = currentChat?.id { try store.setTools(id, tools: tools); refreshHistory() }
+            self.tools = tools
+            await restoreAfterRestart()
+        } catch { notice = error.localizedDescription }
+    }
+
+    private func disconnect() {
+        eventTask?.cancel()
+        eventTask = nil
+        engine.stop()
     }
 
     public func retryRestoration() async {
@@ -104,17 +122,15 @@ public final class ChatViewModel {
         lifetime = token
         isChangingModel = true
         defer { if lifetime == token { isChangingModel = false } }
-        eventTask?.cancel()
-        eventTask = nil
-        engine.stop()
+        disconnect()
         do {
-            try await connect(lifetime: token)
+            try await connect(lifetime: token, sessionPath: tools.enabled ? saved?.sessionPath : nil)
             guard lifetime == token else { return }
-            if let saved {
+            if let saved, !tools.enabled {
                 try await switchCommand("switch_session", fields: ["sessionPath": .string(saved.sessionPath)])
                 guard lifetime == token else { return }
             }
-            if let previousModel { try await applyModel(previousModel, lifetime: token) }
+            if let previousModel, models.contains(where: { $0.id == previousModel.id }) { try await applyModel(previousModel, lifetime: token) }
             else if let saved, let model = models.first(where: { $0.provider == saved.provider && $0.modelID == saved.modelID }) {
                 try await applyModel(model, lifetime: token)
             } else { try await refreshThinking(lifetime: token) }
@@ -124,7 +140,10 @@ public final class ChatViewModel {
                 guard lifetime == token else { return }
                 thinkingLevel = previousThinking
             }
-            if saved != nil { try await reloadMessages(lifetime: token) }
+            if saved != nil {
+                try await reloadMessages(lifetime: token)
+                if lifetime == token, tools.enabled { try await persist(lifetime: token, allowEmpty: true) }
+            }
             if lifetime == token { restorationFailed = false }
         } catch {
             if lifetime == token {
@@ -161,6 +180,7 @@ public final class ChatViewModel {
         messages = []
         registry.releaseAll(by: windowID)
         currentChat = nil
+        tools = ChatTools()
         attachments = []
         draft = ""
     }
@@ -196,15 +216,28 @@ public final class ChatViewModel {
         let token = lifetime
         isChangingModel = true
         defer { if lifetime == token { isChangingModel = false } }
+        // Pi's new_session inherits the active session's cwd, which can be '/' in old lean chats.
+        let restart = tools.enabled || (currentChat.map { (try? engine.needsWorkspaceFork($0.sessionPath)) == true } ?? false)
         do {
-            try await switchCommand("new_session", fields: [:])
+            if restart {
+                disconnect()
+                try await connect(lifetime: token, tools: ChatTools())
+            } else {
+                try await switchCommand("new_session", fields: [:])
+            }
             guard lifetime == token else { return false }
             registry.releaseAll(by: windowID)
-            currentChat = nil; messages = []
+            currentChat = nil; messages = []; tools = ChatTools()
             if !preserveInput { draft = ""; attachments = [] }
             try await applyDefault(lifetime: token)
             return lifetime == token
-        } catch { if lifetime == token { addError(error.localizedDescription) }; return false }
+        } catch {
+            if lifetime == token {
+                addError(error.localizedDescription)
+                if restart { restorationFailed = true; selectedModel = nil; disconnect() }
+            }
+            return false
+        }
     }
 
     /// Keep the source input until the destination explicitly restores its chat.
@@ -246,10 +279,15 @@ public final class ChatViewModel {
         }
         do {
             guard let chat = try store.chat(requested.id), isPrivatePath(chat.sessionPath) else { throw EngineError.invalidResponse }
-            try await switchCommand("switch_session", fields: ["sessionPath": .string(chat.sessionPath)])
+            if tools.enabled || chat.tools.enabled {
+                disconnect()
+                try await connect(lifetime: token, tools: chat.tools, sessionPath: chat.tools.enabled ? chat.sessionPath : nil)
+                guard lifetime == token else { return false }
+            }
+            if !chat.tools.enabled { try await switchCommand("switch_session", fields: ["sessionPath": .string(chat.sessionPath)]) }
             guard lifetime == token else { return false }
             if let previous = currentChat { registry.release(previous.id, by: windowID) }
-            currentChat = chat; messages = []; draft = ""; attachments = []; selectedModel = nil
+            currentChat = chat; tools = chat.tools; messages = []; draft = ""; attachments = []; selectedModel = nil
             do {
                 guard let model = models.first(where: { $0.provider == chat.provider && $0.modelID == chat.modelID }) else { throw EngineError.commandFailed("The saved model is no longer available. Choose another model.") }
                 try await applyModel(model, lifetime: token)
@@ -500,7 +538,7 @@ public final class ChatViewModel {
         guard let model = selectedModel, isPrivatePath(path) else { return }
         let first = messages.first { $0.role == .user }
         guard first != nil || (allowEmpty && currentChat != nil) else { return }
-        var chat = currentChat ?? HistoryChat(title: "New Chat", sessionPath: path, provider: model.provider, modelID: model.modelID)
+        var chat = currentChat ?? HistoryChat(title: "New Chat", sessionPath: path, provider: model.provider, modelID: model.modelID, tools: tools)
         if let first { chat.title = ChatTitle.from(firstUserMessage: first.text) }
         chat.sessionPath = path; chat.provider = model.provider; chat.modelID = model.modelID; chat.updated = Date()
         var texts = messages.filter { $0.role != .error }.map(\.text)

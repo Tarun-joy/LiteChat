@@ -107,6 +107,12 @@ Text and secondary text meet WCAG AA (4.5:1) on window and surface in all palett
   with a scrollbar. Buttons stay on the bottom row. Attachment chips sit above the
   input inside the card. Same rule in the empty state, conversation, pop-out and quick
   bar. Return sends; Shift+Return adds a line; image paste and drop are supported.
+- The composer's `+` opens a small standard popover with three rows: `Attach Files…`,
+  `Tools` (switch), and a segmented picker (`Read only`, `Read & write`). The picker
+  is disabled while Tools is off. Both mode controls are disabled while an answer
+  or session change is running. New chats have Tools off; the initial permission
+  is `Read only`. When Tools is on, a small secondary-colour SF Symbol `wrench`
+  appears to the left of the model menu. The quick bar keeps its attachment action.
 - Under the composer, right side: provider icon, model name, thinking level (for
   example `GPT-5.6 Luna` then `High`). Thinking level is hidden for models without
   reasoning.

@@ -23,7 +23,11 @@ installation on the same Mac and uses the Pi login for model access.
 
 ### Chat
 
-- Chat only. The model has no tools.
+- Chat only by default. Each chat can opt into Tools mode from the composer's `+`
+  popover, with `Read only` (the default) or `Read & write` permission. Read only
+  enables read, grep, find, ls and the installed web tools; Read & write uses the
+  full Pi setup without a tool restriction. The choice persists per chat. New
+  chats start with Tools off. Changes apply only when no answer is running.
 - One text box for input.
 - Attachments: images, and text and code files. No PDF or Office files in version 1.
 - Thinking level control for models that support it.
@@ -67,7 +71,12 @@ installation on the same Mac and uses the Pi login for model access.
 
 ### Engine
 
-- LiteChat starts `pi --mode rpc` as a child process with lean flags.
+- LiteChat starts `pi --mode rpc` as a child process with lean flags by default.
+  Tools mode loads the normal Pi setup; turning Tools off restarts the engine with
+  the lean flags. Changing chats restarts the engine if either chat has Tools on.
+  Every child starts in `~/LiteChat Workspace`, created on first use. Before opening
+  an older session with a different cwd in Tools mode, Pi forks it into the workspace;
+  the history row keeps its id and points to the new file.
 - Pi writes each chat as a JSONL file in an app-only session folder.
 - A SQLite file holds the history list and the FTS5 search index.
 
@@ -113,6 +122,9 @@ The look and feel follow the Claude macOS app. The design brief is `DESIGN.md`.
   lines, then scrolls with a scrollbar. The buttons stay on the bottom row; attachment
   chips sit above the input. Return sends, Shift+Return makes a new line. Paste and
   drop of images work in the composer.
+- The composer's `+` opens a popover with `Attach Files…`, a `Tools` toggle and a
+  `Read only` / `Read & write` picker enabled only when Tools is on. A small wrench
+  beside the model menu indicates Tools is on.
 - Model and thinking level: small menus under the right edge of the composer, with the
   provider icon.
 - Messages: user messages in right-aligned bubbles. Answers as plain text with no

@@ -66,6 +66,22 @@ final class SnapshotTests: XCTestCase {
         }
     }
 
+    @MainActor func testToolsSnapshots() throws {
+        guard ProcessInfo.processInfo.environment["LITECHAT_SNAPSHOTS"] == "1" else { throw XCTSkip("Set LITECHAT_SNAPSHOTS=1") }
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let directory = root.appending(path: "dist/snapshots")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let model = try XCTUnwrap(ChatModel(.object(["provider": .string("openai-codex"), "id": .string("luna"), "name": .string("GPT-5.6 Luna")])) )
+        for enabled in [false, true] {
+            let tools = ChatTools(enabled: enabled)
+            let suffix = enabled ? "on" : "off"
+            try render(ComposerToolsMenu(tools: tools, canChange: true, attach: {}, selectTools: { _ in })
+                .environment(\.colorScheme, .dark), to: directory.appending(path: "tools-menu-\(suffix).png"), scheme: .dark)
+            let composer = ComposerView(draft: .constant(""), attachments: [], model: model, models: [model], thinking: "off", thinkingLevels: ["off"], running: false, stopping: false, canSend: false, canChange: true, icons: root.appending(path: "Resources/Icons"), send: {}, stop: {}, attachFile: { _ in }, addImage: { _ in }, removeAttachment: { _ in }, selectModel: { _ in }, selectThinking: { _ in }, tools: tools)
+            try render(composer.chatAppearance().environment(\.colorScheme, .dark).frame(width: 520), to: directory.appending(path: "tools-composer-\(suffix).png"), scheme: .dark)
+        }
+    }
+
     @MainActor func testTreeSnapshots() throws {
         guard ProcessInfo.processInfo.environment["LITECHAT_SNAPSHOTS"] == "1" else { throw XCTSkip("Set LITECHAT_SNAPSHOTS=1 to render design checks") }
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()

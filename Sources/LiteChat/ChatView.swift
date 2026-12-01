@@ -172,7 +172,8 @@ struct ChatConversation: View {
                                  } catch { chat.notice = error.localizedDescription }
                              }, removeAttachment: chat.removeAttachment,
                              selectModel: { model in Task { await chat.selectModel(model) } },
-                             selectThinking: { level in Task { await chat.selectThinking(level) } })
+                             selectThinking: { level in Task { await chat.selectThinking(level) } },
+                             tools: chat.tools, selectTools: { choice in Task { await chat.setTools(choice) } })
                     .disabled(!chat.canEditInput)
             }
         }

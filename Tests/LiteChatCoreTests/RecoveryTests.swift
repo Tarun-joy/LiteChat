@@ -12,6 +12,7 @@ final class RecoveryTests: XCTestCase {
         import sys, json, pathlib
         root = pathlib.Path(__file__).parent
         (root / 'arguments').write_text(json.dumps(sys.argv[1:]))
+        (root / 'cwd').write_text(str(pathlib.Path.cwd()))
         model = {'provider':'openai-codex','id':'gpt-5.6-luna','name':'Luna'}
         path = str(root / 'sessions' / 'saved.jsonl')
         for line in sys.stdin:
@@ -32,18 +33,41 @@ final class RecoveryTests: XCTestCase {
         """#
         try Data(script.utf8).write(to: executable)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: executable.path)
-        let engine = EngineClient(configuration: .init(sessionDirectory: root.appending(path: "sessions")), resolveExecutables: {
+        var configuration = EngineConfiguration(sessionDirectory: root.appending(path: "sessions"))
+        configuration.workspace = root.appending(path: "workspace")
+        let engine = EngineClient(configuration: configuration, resolveExecutables: {
             .init(pi: executable, node: executable, path: "/usr/bin:/bin")
         })
         defer { engine.stop() }
         let styleFile = root.appending(path: ".pi/agent/APPEND_SYSTEM.md")
         try FileManager.default.createDirectory(at: styleFile.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data("fixture style".utf8).write(to: styleFile)
+        let leanFlags = ["--no-extensions", "--no-mcp", "--no-skills", "--no-prompt-templates", "--no-themes", "--no-context-files", "--no-tools", "--offline"]
+        func args() throws -> [String] {
+            try JSONDecoder().decode([String].self, from: Data(contentsOf: root.appending(path: "arguments")))
+        }
         for choice in [AnswerFormat.piStyle.appendPrompt(home: root), .plain] {
             try await engine.start(appendSystemPrompt: choice)
             let args = try JSONDecoder().decode([String].self, from: Data(contentsOf: root.appending(path: "arguments")))
             let index = try XCTUnwrap(args.firstIndex(of: "--append-system-prompt"))
             XCTAssertEqual(args[index + 1], choice.argument)
+            XCTAssertEqual(Array(args.suffix(leanFlags.count)), leanFlags)
+            let cwd = try String(contentsOf: root.appending(path: "cwd"), encoding: .utf8)
+            XCTAssertEqual(URL(fileURLWithPath: cwd).resolvingSymlinksInPath().path, configuration.workspace.resolvingSymlinksInPath().path)
+            engine.stop()
+        }
+        for permission in ToolPermission.allCases {
+            try await engine.start(appendSystemPrompt: .plain, tools: .init(enabled: true, permission: permission))
+            let arguments = try args()
+            XCTAssertTrue(leanFlags.allSatisfy { !arguments.contains($0) })
+            if permission == .readOnly {
+                let index = try XCTUnwrap(arguments.firstIndex(of: "--tools"))
+                XCTAssertEqual(arguments[index + 1], "read,grep,find,ls,web_search,fetch_content,get_search_content,source_check")
+            } else {
+                let index = try XCTUnwrap(arguments.firstIndex(of: "--tools"))
+                XCTAssertEqual(arguments[index + 1], "*")
+                XCTAssertFalse(arguments.contains("--exclude-tools"))
+            }
             engine.stop()
         }
         let suite = "RecoveryTests.\(UUID())"
@@ -73,5 +97,42 @@ final class RecoveryTests: XCTestCase {
         XCTAssertTrue(began); XCTAssertFalse(chat.canEditInput)
         chat.finishPopOutTransfer(to: nil)
         XCTAssertEqual(chat.draft, "Retained draft"); XCTAssertTrue(chat.canEditInput)
+
+        // An existing session is launched in the workspace and every transition
+        // involving a tools chat starts a fresh process, even between tools chats.
+        let header = ["type": "session", "cwd": configuration.workspace.path]
+        try (JSONEncoder().encode(header) + Data([10])).write(to: URL(fileURLWithPath: saved.sessionPath))
+        let lean = HistoryChat(title: "Lean", sessionPath: saved.sessionPath, provider: saved.provider, modelID: saved.modelID)
+        try store.save(lean, messageTexts: [])
+        await chat.openChat(saved)
+        let leanPID = engine.processIdentifier
+        await chat.setTools(.init(enabled: true))
+        XCTAssertEqual(chat.tools, .init(enabled: true))
+        XCTAssertNotEqual(engine.processIdentifier, leanPID)
+        XCTAssertTrue(try args().contains("--tools"))
+        XCTAssertTrue(try args().contains("--session"))
+        let readPID = engine.processIdentifier
+        await chat.setTools(.init(enabled: true, permission: .readWrite))
+        XCTAssertNotEqual(engine.processIdentifier, readPID)
+        XCTAssertTrue(try args().contains("*"))
+        let writePID = engine.processIdentifier
+        await chat.openChat(lean)
+        XCTAssertNotEqual(engine.processIdentifier, writePID)
+        XCTAssertTrue(try args().contains("--no-tools"))
+        XCTAssertFalse(chat.tools.enabled)
+        await chat.openChat(saved)
+        XCTAssertEqual(chat.tools, .init(enabled: true, permission: .readWrite))
+        XCTAssertFalse(try args().contains("--no-tools"))
+        let reopenedPID = engine.processIdentifier
+        await chat.setTools(.init(enabled: false, permission: .readWrite))
+        XCTAssertNotEqual(engine.processIdentifier, reopenedPID)
+        XCTAssertTrue(try args().contains("--no-tools"))
+        await chat.setTools(.init(enabled: true, permission: .readWrite))
+        let previousPID = engine.processIdentifier
+        await chat.newChat()
+        XCTAssertNotEqual(engine.processIdentifier, previousPID)
+        XCTAssertEqual(chat.tools, .init())
+        XCTAssertNil(chat.currentChat)
+        XCTAssertTrue(try args().contains("--no-tools"))
     }
 }

@@ -221,6 +221,83 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(chat.messages.filter { $0.role == .assistant }.count, 2)
     }
 
+    @MainActor func testLiveToolsModes() async throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["LITECHAT_LIVE"] == "1", "Set LITECHAT_LIVE=1")
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        let suite = "LiteChatTools.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        ChatSettings(defaults: defaults).answerFormat = .plain
+        let store = try HistoryStore(url: root.appending(path: "index.sqlite"))
+        let configuration = EngineConfiguration(sessionDirectory: root.appending(path: "sessions"))
+        let session = WindowSession(configuration: configuration, store: store, defaults: defaults)
+        let chat = session.chat, engine = session.engine
+        defer { session.close(); defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: root) }
+        func measure(_ label: String, since start: TimeInterval) throws {
+            let pid = try XCTUnwrap(engine.processIdentifier)
+            let ps = Process(), pipe = Pipe()
+            ps.executableURL = URL(fileURLWithPath: "/bin/ps")
+            ps.arguments = ["-o", "rss=", "-p", String(pid)]
+            ps.standardOutput = pipe
+            try ps.run(); ps.waitUntilExit()
+            let rss = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            print("Tools measurement \(label): \(ProcessInfo.processInfo.systemUptime - start)s to restored/ready, RSS \(rss) KiB")
+        }
+        var started = ProcessInfo.processInfo.systemUptime
+        await chat.start()
+        try measure("lean", since: started)
+        try await send("Remember the word apple. Reply OK.", chat)
+        let old = try XCTUnwrap(chat.currentChat)
+        session.close()
+        // Simulate a pre-workspace session in this test's own temporary store.
+        let oldURL = URL(fileURLWithPath: old.sessionPath)
+        var lines = try String(contentsOf: oldURL, encoding: .utf8).components(separatedBy: "\n")
+        var header = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(lines[0].utf8)) as? [String: Any])
+        XCTAssertEqual(header["cwd"] as? String, configuration.workspace.path)
+        header["cwd"] = "/"
+        lines[0] = String(decoding: try JSONSerialization.data(withJSONObject: header), as: UTF8.self)
+        try lines.joined(separator: "\n").write(to: oldURL, atomically: true, encoding: .utf8)
+        await chat.start(); await chat.openChat(old)
+        let leanPID = engine.processIdentifier
+        started = ProcessInfo.processInfo.systemUptime
+        await chat.setTools(.init(enabled: true))
+        try measure("read only", since: started)
+        XCTAssertNotEqual(engine.processIdentifier, leanPID)
+        XCTAssertTrue(chat.canChange)
+        let migrated = try XCTUnwrap(chat.currentChat)
+        XCTAssertEqual(migrated.id, old.id)
+        XCTAssertNotEqual(migrated.sessionPath, old.sessionPath)
+        XCTAssertEqual(try store.chats().count, 1)
+        XCTAssertTrue(chat.messages.contains { $0.role == .user && $0.text.contains("apple") })
+        let firstLine = try XCTUnwrap(String(contentsOfFile: migrated.sessionPath, encoding: .utf8).components(separatedBy: "\n").first)
+        let newHeader = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(firstLine.utf8)) as? [String: Any])
+        XCTAssertEqual(newHeader["cwd"] as? String, configuration.workspace.path)
+        try await send("List the exact tool names available to you. If bash is available run pwd, otherwise include BASH_UNAVAILABLE. Do not use any other tools.", chat)
+        let listing = lastAnswer(chat)
+        print("Read only RPC tool listing: \(listing)")
+        XCTAssertTrue(listing.contains("bash_unavailable"))
+        for name in ["read", "grep", "find", "ls", "web_search", "fetch_content", "get_search_content", "source_check"] { XCTAssertTrue(listing.contains(name), name) }
+        for name in ["functions.bash", "functions.edit", "functions.write", "codemode"] { XCTAssertFalse(listing.contains(name), name) }
+        started = ProcessInfo.processInfo.systemUptime
+        await chat.setTools(.init(enabled: true, permission: .readWrite))
+        try measure("read & write", since: started)
+        try await send("Tools mode has changed since the previous message. Use the now-available bash tool to run exactly pwd and report its output.", chat)
+        let messages = try await engine.command("get_messages")
+        let results = messages?["messages"]?.array?.filter { $0["role"]?.string == "toolResult" && $0["toolName"]?.string == "bash" } ?? []
+        print("Read & write pwd answer: \(lastAnswer(chat)); bash tool results: \(results.count)")
+        XCTAssertTrue(results.contains { result in
+            result["content"]?.array?.contains { $0["text"]?.string?.contains(configuration.workspace.path) == true } == true
+        }, "Expected actual bash pwd tool output")
+        let writePID = engine.processIdentifier
+        started = ProcessInfo.processInfo.systemUptime
+        await chat.setTools(.init(enabled: false, permission: .readWrite))
+        try measure("lean again", since: started)
+        XCTAssertNotEqual(engine.processIdentifier, writePID)
+        XCTAssertFalse(engine.tools.enabled)
+        XCTAssertTrue(chat.canChange)
+        XCTAssertEqual(chat.currentChat?.id, old.id)
+        XCTAssertEqual(chat.currentChat?.sessionPath, migrated.sessionPath)
+    }
+
     @MainActor private func send(_ text: String, _ chat: ChatViewModel) async throws {
         chat.draft = text
         XCTAssertTrue(chat.canSend)
