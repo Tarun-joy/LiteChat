@@ -12,43 +12,34 @@ struct HistorySidebar: View {
     let colour: (HistoryChat, ChatColour?) -> Void
     let delete: (HistoryChat) -> Void
     var popOut: ((HistoryChat) -> Void)? = nil
-    let toggleSidebar: () -> Void
     @Environment(\.chatColours) private var colours
     @State private var searching = false
     @FocusState private var searchFocused: Bool
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Spacer()
-                Button("Hide Sidebar", systemImage: "sidebar.left", action: toggleSidebar)
-                    .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(colours.secondary)
-            }.padding(.horizontal, 12).frame(height: 52)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    sidebarButton("New", icon: "plus", selected: selectedID == nil && !searching, action: newChat)
-                        .disabled(!canChange)
-                    if searching || !search.isEmpty {
-                        HStack(spacing: 9) {
-                            Image(systemName: "magnifyingglass")
-                            TextField("Search", text: $search).textFieldStyle(.plain).focused($searchFocused)
-                            Button("Clear", systemImage: "xmark.circle.fill") {
-                                search = ""; searching = false; searchFocused = false
-                            }.labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(colours.secondary)
-                        }.padding(.horizontal, 12).frame(height: 34)
-                            .chatCard(radius: 8, fill: colours.surface, border: colours.accent)
-                    } else {
-                        sidebarButton("Search", icon: "magnifyingglass", selected: false) {
-                            searching = true; searchFocused = true
-                        }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                sidebarButton("New", icon: "plus", selected: selectedID == nil && !searching, action: newChat)
+                    .disabled(!canChange)
+                if searching || !search.isEmpty {
+                    HStack(spacing: 9) {
+                        Image(systemName: "magnifyingglass")
+                        TextField("Search", text: $search).textFieldStyle(.plain).focused($searchFocused)
+                        Button("Clear", systemImage: "xmark.circle.fill") {
+                            search = ""; searching = false; searchFocused = false
+                        }.labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(colours.secondary)
+                    }.padding(.horizontal, 12).frame(height: 34)
+                        .chatCard(radius: 8, fill: colours.surface, border: colours.accent)
+                } else {
+                    sidebarButton("Search", icon: "magnifyingglass", selected: false) {
+                        searching = true; searchFocused = true
                     }
-                    section("Pinned", rows: sections.pinned)
-                    section("Recents", rows: sections.recents)
-                }.padding(.horizontal, 10).padding(.bottom, 12)
-            }
+                }
+                section("Pinned", rows: sections.pinned)
+                section("Recents", rows: sections.recents)
+            }.padding(.horizontal, 10).padding(.bottom, 12)
         }
-        .frame(width: 260)
-        .background { Rectangle().fill(.thinMaterial).overlay(colours.sidebar.opacity(0.94)) }
+        .background(colours.sidebar)
     }
 
     private func section(_ title: String, rows: [HistoryChat]) -> some View {

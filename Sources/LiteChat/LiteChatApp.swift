@@ -6,7 +6,7 @@ import LiteChatCore
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     var body: some Scene {
         Window("LiteChat", id: "chat") { ChatWindow(delegate: delegate) }
-            .defaultSize(width: 1200, height: 800).windowStyle(.hiddenTitleBar).windowResizability(.contentMinSize)
+            .defaultSize(width: 1200, height: 800).windowToolbarStyle(.unified(showsTitle: true)).windowResizability(.contentMinSize)
             .commands {
                 CommandGroup(after: .newItem) {
                     Button("Open in New Window") { delegate.openCurrentInNewWindow() }
@@ -57,6 +57,23 @@ import LiteChatCore
         (try? mainSession.get())?.engine.logHotKeyRegistration(succeeded: hotKeyStatus.error == nil)
     }
     weak var mainWindow: NSWindow?
+    private var mainFrameAutosaveName = ""
+    func configureMainWindow(_ window: NSWindow) {
+        guard mainWindow !== window else { return }
+        mainWindow = window
+        window.titlebarSeparatorStyle = .none
+        window.isMovableByWindowBackground = false
+        // AppKit's frame autosave writes preferences during every position change.
+        // Keep SwiftUI's existing frame restoration, but save only on close/quit.
+        Task { [weak self, weak window] in
+            guard let self, let window, self.mainWindow === window else { return }
+            self.mainFrameAutosaveName = window.frameAutosaveName
+            window.setFrameAutosaveName("")
+        }
+    }
+    func saveMainFrame() {
+        if !mainFrameAutosaveName.isEmpty { mainWindow?.saveFrame(usingName: mainFrameAutosaveName) }
+    }
     var reopenWindow: (() -> Void)?
     func showChat() { NSApp.activate(ignoringOtherApps: true); reopenWindow?() }
     func openHistory(_ row: HistoryChat) {
@@ -130,7 +147,7 @@ import LiteChatCore
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool { showChat(); return true }
     func applicationWillTerminate(_ notification: Notification) {
-        savePlacements(); terminating = true; hotKey.unregister(); quickBar.hide()
+        saveMainFrame(); savePlacements(); terminating = true; hotKey.unregister(); quickBar.hide()
         (try? mainSession.get())?.close()
         for controller in popOuts.values { controller.session.close() }
     }
@@ -150,13 +167,13 @@ private struct ChatWindow: View {
                     .onChange(of: session.chat.history) { delegate.refreshHistory() }
                     .onDisappear { session.close() }
                     .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { notification in
-                        if let window = notification.object as? NSWindow, window === delegate.mainWindow { session.close() }
+                        if let window = notification.object as? NSWindow, window === delegate.mainWindow { delegate.saveMainFrame(); session.close() }
                     }
                     .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in session.chat.refreshHistory() }
             case .failure(let error): Text(error.localizedDescription).foregroundStyle(.red).padding()
             }
         }.frame(minWidth: 480, minHeight: 400).chatSettingsAppearance(delegate.settings)
-            .background(MainWindowReader { delegate.mainWindow = $0 })
+            .background(MainWindowReader { delegate.configureMainWindow($0) })
             .onAppear { delegate.reopenWindow = { [openWindow] in openWindow(id: "chat") } }
     }
 }

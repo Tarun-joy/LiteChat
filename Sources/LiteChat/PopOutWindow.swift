@@ -60,6 +60,7 @@ struct PopOutLayout<Conversation: View>: View {
     @ObservationIgnored private let changed: () -> Void
     @ObservationIgnored private let closed: () -> Void
     @ObservationIgnored private let historyChanged: () -> Void
+    @ObservationIgnored private var placementSave: Task<Void, Never>?
     init(session: WindowSession, chat: HistoryChat, placement: PopOutPlacement?, settings: ChatSettings, icons: URL?, changed: @escaping () -> Void, closed: @escaping () -> Void, historyChanged: @escaping () -> Void, models: @escaping ([ChatModel]) -> Void) {
         self.session = session; initialChat = chat; floating = placement?.floating ?? false
         self.changed = changed; self.closed = closed; self.historyChanged = historyChanged
@@ -83,10 +84,21 @@ struct PopOutLayout<Conversation: View>: View {
         restoring = false
         return restored
     }
-    func windowDidMove(_ notification: Notification) { changed() }
-    func windowDidResize(_ notification: Notification) { changed() }
+    private func schedulePlacementSave() {
+        placementSave?.cancel()
+        placementSave = Task { [weak self] in
+            do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+            self?.changed()
+        }
+    }
+    func windowDidMove(_ notification: Notification) { schedulePlacementSave() }
+    func windowDidResize(_ notification: Notification) { schedulePlacementSave() }
+    func windowDidEndLiveResize(_ notification: Notification) {
+        placementSave?.cancel(); changed()
+    }
     func historyDidChange() { historyChanged() }
     func windowWillClose(_ notification: Notification) {
+        placementSave?.cancel()
         isClosed = true; session.close(); closed()
         window.contentView = nil
     }

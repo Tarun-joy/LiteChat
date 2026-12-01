@@ -39,8 +39,8 @@ final class SnapshotTests: XCTestCase {
             let suffix = scheme == .dark ? "dark" : "light"
             for (name, content, width, height) in [("empty", [ChatMessage](), 1200.0, 800.0), ("conversation", messages, 1200, 800), ("narrow", narrowMessages, 640, 720)] {
                 let title = content.isEmpty ? nil : name == "narrow" ? "Answer Format" : titles[2]
-                let layout = MainChatLayout(title: title, copyLink: content.isEmpty ? nil : {}) { toggle in
-                    HistorySidebar(sections: HistorySections(chats: rows), selectedID: content.isEmpty ? nil : rows[2].id, search: .constant(""), canChange: true, newChat: {}, openChat: { _ in }, pin: { _ in }, colour: { _, _ in }, delete: { _ in }, toggleSidebar: toggle)
+                let layout = MainChatLayout(title: title, copyLink: content.isEmpty ? nil : {}) {
+                    HistorySidebar(sections: HistorySections(chats: rows), selectedID: content.isEmpty ? nil : rows[2].id, search: .constant(""), canChange: true, newChat: {}, openChat: { _ in }, pin: { _ in }, colour: { _, _ in }, delete: { _ in })
                 } conversation: {
                     ConversationView(messages: content, running: false, streaming: "", canChange: true, greeting: "Good evening", startupError: nil, starting: false, edit: { _, _ in }, regenerate: {}) {
                         ComposerView(draft: .constant(""), attachments: name == "conversation" ? attachments : [], model: luna, models: models, thinking: "high", thinkingLevels: ["off", "low", "medium", "high"], running: false, stopping: false, canSend: true, canChange: true, icons: icons, send: {}, stop: {}, attachFile: { _ in }, addImage: { _ in }, removeAttachment: { _ in }, selectModel: { _ in }, selectThinking: { _ in })
@@ -73,7 +73,7 @@ final class SnapshotTests: XCTestCase {
                └─ Changes apply when no answer is running.
             """)]
         for enabled in [true, false] {
-            let layout = MainChatLayout(title: "Answer Format", copyLink: {}) { _ in
+            let layout = MainChatLayout(title: "Answer Format", copyLink: {}) {
                 EmptyView()
             } conversation: {
                 ConversationView(messages: messages, running: false, streaming: "", canChange: true, greeting: "Good evening", startupError: nil, starting: false, edit: { _, _ in }, regenerate: {}) {

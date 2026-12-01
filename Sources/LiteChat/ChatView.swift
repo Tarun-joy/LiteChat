@@ -5,41 +5,55 @@ import LiteChatCore
 struct MainChatLayout<Sidebar: View, Conversation: View>: View {
     let title: String?
     let copyLink: (() -> Void)?
-    @ViewBuilder let sidebar: (_ toggle: @escaping () -> Void) -> Sidebar
+    @ViewBuilder let sidebar: Sidebar
     @ViewBuilder let conversation: Conversation
-    @State private var sidebarOverride: Bool?
-    @Environment(\.chatColours) private var colours
+    @State private var visibility: NavigationSplitViewVisibility = .all
+    @State private var sizing = MainSplitSizing()
 
     var body: some View {
-        GeometryReader { geometry in
-            let narrow = geometry.size.width < 760
-            let showSidebar = sidebarOverride ?? !narrow
-            HStack(spacing: 0) {
-                if showSidebar && !narrow { sidebar { sidebarOverride = false } }
-                VStack(spacing: 0) {
-                    HStack(spacing: 14) {
-                        if !showSidebar || narrow {
-                            Button("Show Sidebar", systemImage: "sidebar.left") { sidebarOverride = !showSidebar }
-                                .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(colours.secondary)
-                                .padding(.leading, 62)
-                        }
-                        if let title { Text(title).font(.system(size: 14, weight: .semibold)).lineLimit(1) }
-                        Spacer()
-                        if let copyLink {
+        NavigationSplitView(columnVisibility: $visibility) {
+            sidebar.navigationSplitViewColumnWidth(260)
+        } detail: {
+            conversation
+                .frame(minWidth: 480)
+                .navigationTitle(title ?? "")
+                .toolbar {
+                    if let copyLink {
+                        ToolbarItem(placement: .primaryAction) {
                             Button("Copy Link", systemImage: "link", action: copyLink)
-                                .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(colours.secondary).help("Copy Link")
+                                .labelStyle(.iconOnly).help("Copy Link")
                         }
-                    }.padding(.horizontal, 22).frame(height: 52)
-                    conversation
+                    }
                 }
-            }
-            .onChange(of: narrow) { sidebarOverride = nil }
-            .overlay(alignment: .leading) {
-                if narrow && showSidebar {
-                    sidebar { sidebarOverride = false }.shadow(radius: 8)
-                }
-            }
-        }.chatAppearance()
+        }
+        .navigationSplitViewStyle(.balanced)
+        .onGeometryChange(for: Bool.self, of: { $0.size.width < 760 }) { narrow in
+            visibility = narrow ? .detailOnly : .all
+        }
+        .onChange(of: visibility) { _, value in
+            if value != .detailOnly, !sizing.makeRoomForSidebar() { visibility = .detailOnly }
+        }
+        .background(MainWindowReader { sizing.window = $0 })
+        .chatAppearance()
+    }
+}
+
+/// The detail keeps its 480 pt minimum. Only grow the window when a manual
+/// reveal cannot fit both columns, clamping the result to the current screen.
+@MainActor final class MainSplitSizing {
+    weak var window: NSWindow?
+
+    func makeRoomForSidebar() -> Bool {
+        guard let window, let screen = window.screen else { return true }
+        let minimum = 480.0 + 260.0 + 1.0 // divider
+        guard window.frame.width < minimum else { return true }
+        let available = screen.visibleFrame
+        guard available.width >= minimum, !window.styleMask.contains(.fullScreen) else { return false }
+        var frame = window.frame
+        frame.size.width = min(max(minimum, frame.width + 260), available.width)
+        frame.origin.x = max(available.minX, min(frame.minX, available.maxX - frame.width))
+        window.setFrame(frame, display: true)
+        return true
     }
 }
 
@@ -50,13 +64,13 @@ struct ChatView: View {
     var openHistory: ((HistoryChat) -> Void)? = nil
 
     var body: some View {
-        MainChatLayout(title: chat.currentChat?.title, copyLink: chat.currentChat.map { row in { copyToPasteboard(row.sessionPath) } }) { toggle in
+        MainChatLayout(title: chat.currentChat?.title, copyLink: chat.currentChat.map { row in { copyToPasteboard(row.sessionPath) } }) {
             HistorySidebar(sections: chat.historySections, selectedID: chat.currentChat?.id, search: $chat.search,
                            canChange: chat.canChange && !chat.inputLocked, newChat: { Task { await chat.newChat() } },
                            openChat: { row in if let openHistory { openHistory(row) } else { Task { await chat.openChat(row) } } },
                            pin: { chat.setPinned($0, pinned: !$0.pinned) },
                            colour: { chat.setColour($0, colour: $1) }, delete: { row in Task { await chat.deleteChat(row) } },
-                           popOut: popOut, toggleSidebar: toggle)
+                           popOut: popOut)
         } conversation: {
             ChatConversation(chat: chat, icons: icons)
         }
