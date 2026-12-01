@@ -8,6 +8,9 @@ import LiteChatCore
         Window("LiteChat", id: "chat") { ChatWindow(delegate: delegate) }
             .defaultSize(width: 1200, height: 800).windowToolbarStyle(.unified(showsTitle: true)).windowResizability(.contentMinSize)
             .commands {
+                CommandGroup(after: .appInfo) {
+                    Button("Check for Updates…") { delegate.updates.checkManually() }
+                }
                 CommandGroup(after: .newItem) {
                     Button("Open in New Window") { delegate.openCurrentInNewWindow() }
                         .disabled((try? delegate.mainSession.get())?.chat.currentChat == nil)
@@ -31,6 +34,7 @@ import LiteChatCore
     lazy var historyStore = Result { try HistoryStore(url: dataDirectory.appending(path: "index.sqlite")) }
     lazy var mainSession = historyStore.map { makeSession(store: $0) }
     let settings = ChatSettings()
+    lazy var updates = UpdateController(settings: settings)
     let icons = ProviderIcons.directory()
     @Observable @MainActor final class HotKeyStatus { var error: String? }
     let hotKeyStatus = HotKeyStatus()
@@ -50,6 +54,7 @@ import LiteChatCore
         (try? mainSession.get())?.engine.logIconDirectory(icons)
         (try? mainSession.get())?.engine.logLogoResource()
         updateHotKey()
+        updates.start()
         let saved = persistence.load()
         Task { for placement in saved {
             if let row = try? historyStore.get().chat(placement.chatID) { await openPopOut(row, placement: placement) }
@@ -154,6 +159,7 @@ import LiteChatCore
         saveMainFrame(); savePlacements(); terminating = true; hotKey.unregister(); quickBar.hide()
         (try? mainSession.get())?.close()
         for controller in popOuts.values { controller.session.close() }
+        updates.applicationWillTerminate()
     }
 }
 

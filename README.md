@@ -14,9 +14,14 @@ With Xcode installed, use `make app` or `make dmg` in this repository. Open `dis
 - Search your local history, pin chats, assign colours, and copy a chat's session file path with Copy Link.
 - Open a chat in its own window from the row menu or File menu; float it on top with the pin. Pop-outs reopen in their saved locations. Each window runs its own Pi; closing it stops that process.
 - Option+Space shows the Quick Bar while LiteChat runs. Choose New Chat or a recent chat, optionally select a model or attach a file, and press Return to send in the main window. Escape or the hotkey hides the bar and preserves the draft. If the main window is busy or has an unsent draft, the quick bar retains its message instead of replacing it.
+- LiteChat checks for updates automatically on launch and daily. General settings can disable this; LiteChat → Check for Updates… checks manually. A downloaded update installs on Restart Now or the next quit if you choose Later.
 - Settings: General controls system prompt and answer format (My Pi style by default, reading `~/.pi/agent/APPEND_SYSTEM.md`; Plain or Custom also available). Appearance controls theme, accent and tree colours/preset. Shortcut changes Show Quick Bar.
 
 Quitting stops all Pi processes and unregisters the hotkey. Chat files and the SQLite index live in `~/Library/Application Support/LiteChat/`. Existing 1.0 indexes migrate in place. Removing a chat from history leaves its session files intact. Diagnostic logs live in `~/Library/Logs/LiteChat/litechat.log`.
+
+## Publish a release
+
+From clean `main`, with GitHub CLI authenticated and push access, run `make release VERSION=x.y` only when ready to publish. It bumps the short version and increments the build in Info.plist, builds the DMG, commits Info.plist, tags `vX.Y`, pushes main and the tag, and publishes `dist/LiteChat.dmg` as the release asset. This is not part of building or testing.
 
 ## Checks
 

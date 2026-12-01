@@ -235,6 +235,23 @@ The look and feel follow the Claude macOS app. The design brief is `DESIGN.md`.
 - Prerequisite on each Mac: Node, Pi installed, Pi logged in.
 - LiteChat ships no credentials.
 
+### Updates
+
+- Check the public GitHub latest-release endpoint on launch after a short delay,
+  then every 24 hours. The General setting `Check for updates automatically` is
+  on by default. Automatic failures are logged silently; the app menu's
+  `Check for Updates…` reports a result. Tests do not check the network unless
+  explicitly opted in with `LITECHAT_LIVE=1`.
+- Compare the release tag numerically with the installed version; ignore drafts
+  and prereleases. Download only the `LiteChat.dmg` asset, mount read-only, stage
+  the app, detach, and verify the signature, bundle identifier, version and absence
+  of quarantine metadata before prompting.
+- One modeless native prompt offers `Restart Now` (normal quit, swap, relaunch)
+  or `Later` (swap on normal quit without relaunch). The helper waits for LiteChat
+  and its normal Pi shutdown, replaces the writable bundle at its current path,
+  restores the old bundle if the swap fails, and exits. An unwritable location
+  is skipped and logged. No packages, daemon or installer are added.
+
 ### Error cases that LiteChat must handle
 
 - `pi` is missing: show the install step.

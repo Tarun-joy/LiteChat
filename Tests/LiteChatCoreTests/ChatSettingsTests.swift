@@ -15,6 +15,7 @@ final class ChatSettingsTests: XCTestCase {
         XCTAssertEqual(first.answerFormat, .piStyle)
         XCTAssertEqual(first.customAnswerPrompt, "")
         XCTAssertTrue(first.colourTreeAnswers)
+        XCTAssertTrue(first.checkForUpdatesAutomatically)
         XCTAssertEqual(first.colourPreset, .sameAsPi)
         first.systemPrompt = "Be concise."
         first.theme = .dark
@@ -24,6 +25,7 @@ final class ChatSettingsTests: XCTestCase {
         first.answerFormat = .custom
         first.customAnswerPrompt = "Use short headings."
         first.colourTreeAnswers = false
+        first.checkForUpdatesAutomatically = false
         first.colourPreset = .accessible
         let restored = ChatSettings(defaults: try XCTUnwrap(UserDefaults(suiteName: suite)))
         XCTAssertEqual(restored.systemPrompt, "Be concise.")
@@ -34,6 +36,7 @@ final class ChatSettingsTests: XCTestCase {
         XCTAssertEqual(restored.answerFormat, .custom)
         XCTAssertEqual(restored.customAnswerPrompt, "Use short headings.")
         XCTAssertFalse(restored.colourTreeAnswers)
+        XCTAssertFalse(restored.checkForUpdatesAutomatically)
         XCTAssertEqual(restored.colourPreset, .accessible)
         restored.accent = nil
         XCTAssertNil(ChatSettings(defaults: defaults).accent)

@@ -60,6 +60,7 @@ public enum HotKeyKey: String, CaseIterable, Identifiable, Sendable {
     public static let defaultPrompt = "You are a helpful assistant."
     public static let initialModelID = "openai-codex/gpt-5.6-luna"
     @ObservationIgnored private let defaults: UserDefaults
+    public var checkForUpdatesAutomatically: Bool { didSet { defaults.set(checkForUpdatesAutomatically, forKey: "checkForUpdatesAutomatically") } }
     public var systemPrompt: String { didSet { defaults.set(systemPrompt, forKey: "systemPrompt") } }
     public var defaultModelID: String { didSet { defaults.set(defaultModelID, forKey: "defaultModelID") } }
 
@@ -78,6 +79,7 @@ public enum HotKeyKey: String, CaseIterable, Identifiable, Sendable {
 
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        checkForUpdatesAutomatically = defaults.object(forKey: "checkForUpdatesAutomatically") as? Bool ?? true
         systemPrompt = defaults.string(forKey: "systemPrompt") ?? Self.defaultPrompt
         // The old defaultModel key was the last chat selection, not an explicit setting.
         defaultModelID = defaults.string(forKey: "defaultModelID") ?? Self.initialModelID

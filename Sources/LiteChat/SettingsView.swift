@@ -180,6 +180,7 @@ struct GeneralSettings: View {
                 }
                 HStack { Spacer(); Button("Reset") { prompt = ChatSettings.defaultPrompt }; Button("Apply") { settings.systemPrompt = prompt }.buttonStyle(.borderedProminent).disabled(prompt == settings.systemPrompt) }
                 Text("Changes apply when no answer is running.").font(.caption).foregroundStyle(colours.secondary)
+                Toggle("Check for updates automatically", isOn: $settings.checkForUpdatesAutomatically)
             }.padding(28)
         }.chatAppearance().onAppear { prompt = settings.systemPrompt }
     }

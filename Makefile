@@ -1,4 +1,4 @@
-.PHONY: build test app dmg run app-icon
+.PHONY: build test app dmg run app-icon release
 
 # SwiftPM's Swift Build backend can stamp the deployment target as the SDK
 # version. AppKit uses the linked SDK version to enable modern window chrome.
@@ -41,3 +41,18 @@ dmg: app
 
 run: app
 	open dist/LiteChat.app
+
+# Run only when intentionally publishing a new release from a clean main branch.
+release:
+	@set -eu; \
+	printf '%s\n' '$(VERSION)' | grep -Eq '^[0-9]+\.[0-9]+(\.[0-9]+)?$$' || { echo 'Use make release VERSION=x.y'; exit 1; }; \
+	test "$$(git branch --show-current)" = main && test -z "$$(git status --porcelain)" || { echo 'Release requires clean main'; exit 1; }; \
+	build=$$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' Info.plist); \
+	/usr/libexec/PlistBuddy -c 'Set CFBundleShortVersionString $(VERSION)' Info.plist; \
+	/usr/libexec/PlistBuddy -c "Set CFBundleVersion $$((build + 1))" Info.plist; \
+	$(MAKE) dmg; \
+	git add Info.plist; \
+	git commit -m 'Release $(VERSION)'; \
+	git tag 'v$(VERSION)'; \
+	git push origin main 'v$(VERSION)'; \
+	gh release create 'v$(VERSION)' dist/LiteChat.dmg --title 'LiteChat $(VERSION)' --generate-notes
