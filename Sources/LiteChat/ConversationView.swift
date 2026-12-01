@@ -103,7 +103,7 @@ private struct MessageRow: View {
                     VStack(alignment: .trailing, spacing: 8) {
                         userBubble
                         if !editing {
-                            Button("Edit", systemImage: "pencil") { editedText = message.text; editing = true }
+                            Button("Edit", systemImage: "pencil.line") { editedText = message.text; editing = true }
                                 .labelStyle(.iconOnly).buttonStyle(.plain).font(.system(size: 12))
                                 .foregroundStyle(colours.secondary).help("Edit").disabled(!canChange)
                                 .opacity(actionsVisible ? 1 : 0).allowsHitTesting(actionsVisible).accessibilityHidden(!actionsVisible)

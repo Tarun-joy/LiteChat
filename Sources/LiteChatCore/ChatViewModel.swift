@@ -275,6 +275,11 @@ public final class ChatViewModel {
         return await changeToChat(requested)
     }
 
+    public func renameChat(_ id: UUID, title: String) {
+        do { try store.rename(id, title: title); refreshHistory() }
+        catch { notice = error.localizedDescription }
+    }
+
     public func setPinned(_ chat: HistoryChat, pinned: Bool) {
         do { try store.setPinned(chat.id, pinned: pinned); refreshHistory() }
         catch { notice = error.localizedDescription }

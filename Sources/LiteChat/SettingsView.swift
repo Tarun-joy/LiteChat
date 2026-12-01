@@ -4,7 +4,7 @@ import LiteChatCore
 
 extension ChatSettings {
     var colorScheme: ColorScheme? {
-        switch theme { case .system: nil; case .light: .light; case .dark: .dark }
+        theme.fixedDark.map { $0 ? .dark : .light }
     }
     var tint: Color? {
         guard let accent, let rgb = UInt32(accent, radix: 16) else { return nil }
@@ -12,51 +12,96 @@ extension ChatSettings {
     }
 }
 
-/// Quick appearance controls share the app's observable Settings instance.
+/// Raster artwork, not a symbol configuration: native menus otherwise tint swatches.
+@MainActor enum AppearanceTile {
+    static func theme(_ theme: ChatTheme, dark: Bool) -> NSImage {
+        let palette = ThemePalette.resolve(theme, systemDark: dark)
+        return image(background: palette.window, accent: palette.accent)
+    }
+
+    static func image(background: UInt32, accent: UInt32? = nil) -> NSImage {
+        let size = NSSize(width: 16, height: 16)
+        let image = NSImage(size: size)
+        image.lockFocus()
+        NSColor(ChatColours.rgb(background)).setFill()
+        NSBezierPath(roundedRect: NSRect(origin: .zero, size: size), xRadius: 4, yRadius: 4).fill()
+        NSColor.gray.withAlphaComponent(0.55).setStroke()
+        NSBezierPath(roundedRect: NSRect(x: 0.5, y: 0.5, width: 15, height: 15), xRadius: 4, yRadius: 4).stroke()
+        if let accent {
+            NSColor(ChatColours.rgb(accent)).setFill()
+            NSBezierPath(ovalIn: NSRect(x: 5, y: 5, width: 6, height: 6)).fill()
+        }
+        image.unlockFocus()
+        image.isTemplate = false
+        return image
+    }
+}
+
 struct SidebarSettingsMenu: View {
     @Bindable var settings: ChatSettings
     @Environment(\.chatColours) private var colours
-
-    private let accents: [(name: String, hex: String)] = [
-        ("Orange", "D97757"), ("Blue", "007AFF"), ("Purple", "AF52DE"),
-        ("Pink", "FF2D55"), ("Green", "34C759"), ("Graphite", "8E8E93")
-    ]
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
-        Menu {
-            Section("Theme") {
-                Picker("Theme", selection: $settings.theme) {
-                    ForEach(ChatTheme.allCases) { Text($0.rawValue).tag($0) }
-                }.pickerStyle(.inline).labelsHidden()
-            }
-            Section("Accent Colour") {
-                Picker("Accent Colour", selection: $settings.accent) {
-                    swatch("Default", colour: ChatColours(dark: colours.dark).accent).tag(nil as String?)
-                    ForEach(accents, id: \.hex) { accent in
-                        swatch(accent.name, colour: ChatColours.rgb(UInt32(accent.hex, radix: 16)!)).tag(Optional(accent.hex))
-                    }
-                    if let hex = settings.accent, !accents.contains(where: { $0.hex == hex }) {
-                        swatch("Custom", colour: colours.accent).tag(Optional(hex))
-                    }
-                }.pickerStyle(.inline).labelsHidden()
-            }
-            Divider()
-            SettingsLink { Text("Settings…") }
-        } label: {
-            Image(systemName: "gearshape").font(.system(size: 16))
-        }
-        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-        .foregroundStyle(.secondary).tint(.secondary)
-        .accessibilityLabel("Settings").help("Settings")
+        AppearanceMenuButton(settings: settings, dark: colours.dark, openSettings: { openSettings() })
+            .frame(width: 24, height: 24)
     }
+}
 
-    private func swatch(_ name: String, colour: Color) -> some View {
-        // Native menu items can carry a coloured SF Symbol image, but may
-        // discard a SwiftUI foregroundStyle on the label's icon.
-        let symbol = NSImage(systemSymbolName: "circle.fill", accessibilityDescription: nil)!
-            .withSymbolConfiguration(.init(paletteColors: [NSColor(colour)]))!
-        symbol.isTemplate = false
-        return Label { Text(name) } icon: { Image(nsImage: symbol) }
+/// Use actual NSMenuItems to preserve original-colour artwork and native checkmarks.
+struct AppearanceMenuButton: NSViewRepresentable {
+    let settings: ChatSettings
+    let dark: Bool
+    let openSettings: () -> Void
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+    func makeNSView(context: Context) -> NSButton {
+        let button = NSButton(image: NSImage(systemSymbolName: "gearshape", accessibilityDescription: "Settings")!, target: context.coordinator, action: #selector(Coordinator.show(_:)))
+        button.isBordered = false
+        button.contentTintColor = .secondaryLabelColor
+        button.toolTip = "Settings"
+        button.setAccessibilityLabel("Settings")
+        return button
+    }
+    func updateNSView(_ button: NSButton, context: Context) { context.coordinator.parent = self }
+
+    @MainActor final class Coordinator: NSObject {
+        var parent: AppearanceMenuButton
+        init(_ parent: AppearanceMenuButton) { self.parent = parent }
+        private let accents = [("Orange", "D97757"), ("Blue", "007AFF"), ("Purple", "AF52DE"), ("Pink", "FF2D55"), ("Green", "34C759"), ("Graphite", "8E8E93")]
+        func menu() -> NSMenu {
+            let menu = NSMenu()
+            menu.autoenablesItems = false
+            menu.addItem(.sectionHeader(title: "Theme"))
+            for theme in ChatTheme.allCases {
+                let item = NSMenuItem(title: theme.rawValue, action: #selector(selectTheme(_:)), keyEquivalent: "")
+                item.target = self; item.representedObject = theme.rawValue
+                item.image = AppearanceTile.theme(theme, dark: parent.dark)
+                item.state = parent.settings.theme == theme ? .on : .off
+                menu.addItem(item)
+            }
+            menu.addItem(.separator())
+            menu.addItem(.sectionHeader(title: "Accent Colour"))
+            var choices: [(String, String?)] = [("Default", nil)] + accents.map { ($0.0, Optional($0.1)) }
+            if let hex = parent.settings.accent, !accents.contains(where: { $0.1 == hex }) { choices.append(("Custom", hex)) }
+            for (name, hex) in choices {
+                let item = NSMenuItem(title: name, action: #selector(selectAccent(_:)), keyEquivalent: "")
+                item.target = self; item.representedObject = hex
+                let rgb = hex.flatMap { UInt32($0, radix: 16) } ?? ThemePalette.resolve(parent.settings.theme, systemDark: parent.dark).accent
+                item.image = AppearanceTile.image(background: rgb)
+                item.state = parent.settings.accent == hex ? .on : .off
+                menu.addItem(item)
+            }
+            menu.addItem(.separator())
+            let item = NSMenuItem(title: "Settings…", action: #selector(settings), keyEquivalent: "")
+            item.target = self; menu.addItem(item)
+            return menu
+        }
+        @objc func show(_ sender: NSButton) { menu().popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height), in: sender) }
+        @objc func selectTheme(_ item: NSMenuItem) {
+            if let name = item.representedObject as? String, let theme = ChatTheme(rawValue: name) { parent.settings.theme = theme }
+        }
+        @objc func selectAccent(_ item: NSMenuItem) { parent.settings.accent = item.representedObject as? String }
+        @objc func settings() { parent.openSettings() }
     }
 }
 
@@ -110,11 +155,20 @@ struct AppearanceSettings: View {
     var body: some View {
         VStack {
             VStack(spacing: 20) {
-                HStack {
-                    Text("Theme"); Spacer()
-                    Picker("Theme", selection: $settings.theme) {
-                        ForEach(ChatTheme.allCases) { Text($0.rawValue).tag($0) }
-                    }.pickerStyle(.segmented).labelsHidden().frame(width: 190)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Theme")
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: 3), spacing: 8) {
+                        ForEach(ChatTheme.allCases) { theme in
+                            Button { settings.theme = theme } label: {
+                                HStack(spacing: 5) {
+                                    Image(nsImage: AppearanceTile.theme(theme, dark: colours.dark))
+                                    Text(theme.rawValue)
+                                    Image(systemName: "checkmark").opacity(settings.theme == theme ? 1 : 0)
+                                }.frame(maxWidth: .infinity, alignment: .leading)
+                            }.buttonStyle(.plain)
+                                .accessibilityAddTraits(settings.theme == theme ? .isSelected : [])
+                        }
+                    }
                 }
                 HStack {
                     Text("Accent Colour"); Spacer()

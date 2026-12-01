@@ -42,6 +42,52 @@ final class HistoryStoreTests: XCTestCase {
         XCTAssertEqual(try reopened.recentChats(), [original])
     }
 
+    func testRenameProtectsTitleFromStaleEngineSnapshots() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appending(path: "index.sqlite")
+        let store = try HistoryStore(url: url)
+        var row = HistoryChat(title: "First message", sessionPath: "/original", provider: "p", modelID: "m")
+        try store.save(row, messageTexts: ["First message"])
+        XCTAssertThrowsError(try store.rename(row.id, title: " \n "))
+        XCTAssertThrowsError(try store.rename(UUID(), title: "Missing"))
+        try store.rename(row.id, title: "  My title  ")
+        XCTAssertEqual(try store.chat(row.id)?.title, "My title")
+        row.title = "Edited first message"; row.sessionPath = "/fork"
+        try store.save(row, messageTexts: [row.title])
+        let reopened = try HistoryStore(url: url)
+        XCTAssertEqual(try reopened.fiveMostRecentChats().first?.title, "My title")
+        XCTAssertEqual(try reopened.chats(matching: "Edited").first?.sessionPath, "/fork")
+        try reopened.rename(row.id, title: "Another title")
+        XCTAssertEqual(try reopened.chat(row.id)?.title, "Another title")
+    }
+
+    func testMigratesVersionTwoWithoutLockingAutomaticTitles() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let url = root.appending(path: "index.sqlite")
+        let id = UUID()
+        var db: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(url.path, &db), SQLITE_OK)
+        XCTAssertEqual(sqlite3_exec(db, """
+            CREATE TABLE chats (id TEXT PRIMARY KEY, title TEXT NOT NULL, path TEXT NOT NULL, provider TEXT NOT NULL, model TEXT NOT NULL, created REAL NOT NULL, updated REAL NOT NULL, pinned INTEGER NOT NULL DEFAULT 0, colour TEXT);
+            INSERT INTO chats VALUES ('\(id.uuidString)', 'Original', '/saved', 'p', 'm', 100, 200, 1, 'green');
+            PRAGMA user_version=2;
+            """, nil, nil, nil), SQLITE_OK)
+        sqlite3_close(db)
+        let store = try HistoryStore(url: url)
+        var row = try XCTUnwrap(store.chat(id))
+        XCTAssertEqual(row.title, "Original")
+        XCTAssertTrue(row.pinned); XCTAssertEqual(row.colour, .green)
+        row.title = "Automatic update"
+        try store.save(row, messageTexts: [])
+        XCTAssertEqual(try store.chat(id)?.title, row.title)
+        try store.rename(id, title: "Manual")
+        try store.save(row, messageTexts: [])
+        XCTAssertEqual(try store.chat(id)?.title, "Manual")
+    }
+
     func testPinnedRecentsAndMostRecentOrdering() throws {
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

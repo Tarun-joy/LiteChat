@@ -13,6 +13,8 @@ struct HistorySidebar: View {
     let colour: (HistoryChat, ChatColour?) -> Void
     let delete: (HistoryChat) -> Void
     var popOut: ((HistoryChat) -> Void)? = nil
+    var rename: ((HistoryChat, String) -> Void)? = nil
+    var beginRename: (HistoryChat) -> Bool = { _ in false }
 
     var body: some View {
         List(selection: selection) {
@@ -44,7 +46,7 @@ struct HistorySidebar: View {
             ForEach(rows) { row in
                 HistoryRow(row: row, search: search, canChange: canChange, selected: row.id == selectedID,
                            pin: { pin(row) }, colour: { colour(row, $0) }, delete: { delete(row) },
-                           popOut: popOut.map { action in { action(row) } })
+                           popOut: popOut.map { action in { action(row) } }, rename: rename.map { action in { action(row, $0) } }, beginRename: { beginRename(row) })
                     .tag(row.id)
                     .selectionDisabled(!canChange && row.id != selectedID)
             }
@@ -61,6 +63,9 @@ private struct HistoryRow: View {
     let colour: (ChatColour?) -> Void
     let delete: () -> Void
     let popOut: (() -> Void)?
+    let rename: ((String) -> Void)?
+    let beginRename: () -> Bool
+    @State private var editing = false
     @State private var hovered = false
     private var actionsVisible: Bool { hovered || selected }
 
@@ -71,7 +76,11 @@ private struct HistoryRow: View {
             } else if row.pinned {
                 Image(systemName: "bubble.left")
             }
-            Text(highlightedTitle).lineLimit(1)
+            if editing, let rename {
+                InlineChatTitle(title: row.title, editing: $editing, showPencil: false, rename: rename)
+            } else {
+                Text(highlightedTitle).lineLimit(1)
+            }
             Spacer(minLength: 0)
             Menu { actions } label: { Image(systemName: "ellipsis") }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
@@ -100,6 +109,7 @@ private struct HistoryRow: View {
     @ViewBuilder private var actions: some View {
         Button(row.pinned ? "Unpin" : "Pin", action: pin)
         Button("Open in New Window") { popOut?() }.disabled(popOut == nil || !canChange)
+        Button("Rename") { if !beginRename() { editing = true } }.disabled(rename == nil)
         Button("Copy Link") { copyToPasteboard(row.sessionPath) }
         Menu("Colour") {
             Button { colour(nil) } label: { colourLabel("None", tag: nil) }

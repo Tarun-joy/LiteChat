@@ -39,19 +39,22 @@ final class SnapshotTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite)); defer { defaults.removePersistentDomain(forName: suite) }
         let settings = ChatSettings(defaults: defaults)
         let singleLeaf = [ChatMessage(role: .user, text: "How are you?"), ChatMessage(role: .assistant, text: "Answer\n└─ I'm doing **well**, thanks.")]
-        for scheme in [ColorScheme.dark, .light] {
-            let suffix = scheme == .dark ? "dark" : "light"
+        for theme in [ChatTheme.dark, .light, .midnight, .forest, .sand] {
+            let scheme: ColorScheme = theme.fixedDark == true ? .dark : .light
+            let suffix = theme.rawValue.lowercased()
+            settings.theme = theme
             for (name, content, width, height) in [("empty", [ChatMessage](), 1200.0, 800.0), ("conversation", messages, 1200, 800), ("narrow", narrowMessages, 640, 720), ("single-leaf", singleLeaf, 1000, 600)] {
                 let title = content.isEmpty ? nil : content.first?.text
-                let layout = MainChatLayout(title: title, copyLink: content.isEmpty ? nil : {}) {
+                let layout = MainChatLayout(title: title, copyLink: content.isEmpty ? nil : {}, rename: { _ in }) {
                     HistorySidebar(settings: settings, sections: HistorySections(chats: name == "single-leaf" ? Array(rows.prefix(3)) : rows), selectedID: content.isEmpty ? nil : rows[2].id, search: .constant(""), canChange: true, newChat: {}, openChat: { _ in }, pin: { _ in }, colour: { _, _ in }, delete: { _ in })
                 } conversation: {
                     ConversationView(messages: content, running: false, streaming: "", canChange: true, greeting: "Good evening", startupError: nil, starting: false, edit: { _, _ in }, regenerate: {}) {
                         ComposerView(draft: .constant(""), attachments: name == "conversation" ? attachments : [], model: luna, models: models, thinking: "high", thinkingLevels: ["off", "low", "medium", "high"], running: false, stopping: false, canSend: true, canChange: true, icons: icons, send: {}, stop: {}, attachFile: { _ in }, addImage: { _ in }, removeAttachment: { _ in }, selectModel: { _ in }, selectThinking: { _ in })
                     }
                 }
-                try render(layout.environment(\.liteChatLogoDirectory, root.appending(path: "Resources/Logo")).environment(\.showMessageActions, true).environment(\.colorScheme, scheme).frame(width: width, height: height), to: directory.appending(path: "\(name)-\(suffix).png"), scheme: scheme)
+                try render(layout.environment(\.liteChatLogoDirectory, root.appending(path: "Resources/Logo")).environment(\.showMessageActions, true).environment(\.chatTheme, theme).environment(\.showTitleActions, true).environment(\.colorScheme, scheme).frame(width: width, height: height), to: directory.appending(path: "\(name)-\(suffix).png"), scheme: scheme)
             }
+            if theme != .dark && theme != .light { continue }
             let sidebar = HistorySidebar(settings: settings, sections: HistorySections(chats: Array(rows.prefix(5))), selectedID: rows[2].id, search: .constant(""), canChange: true, newChat: {}, openChat: { _ in }, pin: { _ in }, colour: { _, _ in }, delete: { _ in })
             try render(sidebar.environment(\.colorScheme, scheme).frame(width: 260, height: 500), to: directory.appending(path: "sidebar-\(suffix).png"), scheme: scheme)
             try render(ModelPicker(models: models, selected: luna, search: .constant(""), icons: icons, select: { _ in }).environment(\.colorScheme, scheme).frame(width: 244, height: 212), to: directory.appending(path: "models-\(suffix).png"))
@@ -121,6 +124,20 @@ final class SnapshotTests: XCTestCase {
         let suite = "LiteChatSnapshotSettings.\(UUID())"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite)); defer { defaults.removePersistentDomain(forName: suite) }
         let settings = ChatSettings(defaults: defaults); settings.theme = .dark
+        let header = HStack {
+            PopOutTitle(row: row, editing: .constant(false), rename: { _ in })
+            Spacer()
+            HeaderCopyLink(action: {})
+            Button("Float on Top", systemImage: "pin", action: {}).labelStyle(.iconOnly).buttonStyle(.plain)
+        }.padding(12).environment(\.showTitleActions, true).chatAppearance().environment(\.colorScheme, .dark).frame(width: 520)
+        try render(header, to: directory.appending(path: "popout-header.png"), scheme: .dark)
+        let mainHeader = HStack {
+            Image(systemName: "sidebar.left")
+            InlineChatTitle(title: row.title, editing: .constant(false), rename: { _ in }).font(.system(size: 13, weight: .semibold))
+            Spacer()
+            HeaderCopyLink(action: {})
+        }.padding(12).environment(\.showTitleActions, true).chatAppearance().environment(\.colorScheme, .dark).frame(width: 720)
+        try render(mainHeader, to: directory.appending(path: "main-header.png"), scheme: .dark)
         // Native tab chrome cannot be rendered by ImageRenderer; render the actual tab contents.
         try render(GeneralSettings(settings: settings).environment(\.colorScheme, .dark).frame(width: 520, height: 372), to: directory.appending(path: "settings-0.png"))
         try render(AppearanceSettings(settings: settings).environment(\.colorScheme, .dark).frame(width: 520, height: 372), to: directory.appending(path: "settings-1.png"))

@@ -37,6 +37,10 @@ final class ChatSettingsTests: XCTestCase {
         XCTAssertEqual(restored.colourPreset, .accessible)
         restored.accent = nil
         XCTAssertNil(ChatSettings(defaults: defaults).accent)
+        for theme in ChatTheme.allCases {
+            restored.theme = theme
+            XCTAssertEqual(ChatSettings(defaults: defaults).theme, theme)
+        }
     }
 
     func testAppendSystemPromptChoice() throws {

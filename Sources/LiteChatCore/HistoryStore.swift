@@ -61,6 +61,10 @@ public final class HistoryStore {
                 for (id, title) in titles { try execute("UPDATE chats SET title=? WHERE id=?", [title, id]) }
                 try execute("PRAGMA user_version = 2")
             }
+            if version < 3 {
+                try execute("ALTER TABLE chats ADD COLUMN renamed INTEGER NOT NULL DEFAULT 0")
+                try execute("PRAGMA user_version = 3")
+            }
         }
     }
     deinit { sqlite3_close(db) }
@@ -89,7 +93,7 @@ public final class HistoryStore {
     public func save(_ chat: HistoryChat, messageTexts: [String]) throws {
         try transaction {
             // Existing pin and colour belong to the history row, not an engine snapshot.
-            try execute("INSERT INTO chats(id,title,path,provider,model,created,updated,pinned,colour) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET title=excluded.title,path=excluded.path,provider=excluded.provider,model=excluded.model,updated=excluded.updated", [chat.id.uuidString, chat.title, chat.sessionPath, chat.provider, chat.modelID, String(chat.created.timeIntervalSince1970), String(chat.updated.timeIntervalSince1970), chat.pinned ? "1" : "0", chat.colour?.rawValue])
+            try execute("INSERT INTO chats(id,title,path,provider,model,created,updated,pinned,colour) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET title=CASE WHEN chats.renamed=1 THEN chats.title ELSE excluded.title END,path=excluded.path,provider=excluded.provider,model=excluded.model,updated=excluded.updated", [chat.id.uuidString, chat.title, chat.sessionPath, chat.provider, chat.modelID, String(chat.created.timeIntervalSince1970), String(chat.updated.timeIntervalSince1970), chat.pinned ? "1" : "0", chat.colour?.rawValue])
             try execute("DELETE FROM search WHERE chat_id=?", [chat.id.uuidString])
             for text in messageTexts { try execute("INSERT INTO search VALUES(?,?)", [chat.id.uuidString, text]) }
         }
@@ -100,6 +104,13 @@ public final class HistoryStore {
             try execute("DELETE FROM chats WHERE id=?", [id.uuidString])
         }
     }
+    public func rename(_ id: UUID, title: String) throws {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !trimmed.contains("\0") else { throw Failure() }
+        try execute("UPDATE chats SET title=?,renamed=1 WHERE id=?", [trimmed, id.uuidString])
+        guard sqlite3_changes(db) == 1 else { throw Failure() }
+    }
+
     public func setPinned(_ id: UUID, pinned: Bool) throws {
         try execute("UPDATE chats SET pinned=? WHERE id=?", [pinned ? "1" : "0", id.uuidString])
     }

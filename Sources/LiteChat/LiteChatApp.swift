@@ -116,9 +116,14 @@ import LiteChatCore
     private func popOutClosed(_ id: UUID) {
         popOuts.removeValue(forKey: id); savePlacements(); refreshHistory()
     }
+    func renamePopOut(_ id: UUID) -> Bool {
+        guard let controller = popOuts[id] else { return false }
+        controller.beginRename(); return true
+    }
     func refreshHistory() {
         (try? mainSession.get())?.chat.refreshHistory()
         for controller in popOuts.values { controller.session.chat.refreshHistory() }
+        if let store = try? historyStore.get() { quickBar.draft.recents = (try? store.fiveMostRecentChats()) ?? [] }
     }
     private func toggleQuickBar() {
         quickBar.draft.models = lastModels
@@ -161,7 +166,7 @@ private struct ChatWindow: View {
         Group {
             switch delegate.mainSession {
             case .success(let session):
-                ChatView(chat: session.chat, settings: delegate.settings, icons: delegate.icons, popOut: { row in Task { await delegate.openPopOut(row) } }, openHistory: delegate.openHistory)
+                ChatView(chat: session.chat, settings: delegate.settings, icons: delegate.icons, popOut: { row in Task { await delegate.openPopOut(row) } }, openHistory: delegate.openHistory, renamePopOut: delegate.renamePopOut, historyChanged: delegate.refreshHistory)
                     .applyPromptSettings(delegate.settings, chat: session.chat)
                     .task { await session.start(); delegate.cacheModels(session.chat.models) }
                     .onChange(of: session.chat.models) { delegate.cacheModels(session.chat.models) }

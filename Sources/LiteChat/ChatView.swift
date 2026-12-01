@@ -6,6 +6,8 @@ struct MainChatLayout<Sidebar: View, Conversation: View>: View {
     let title: String?
     let copyLink: (() -> Void)?
     var search: Binding<String> = .constant("")
+    var editingTitle: Binding<Bool> = .constant(false)
+    var rename: ((String) -> Void)? = nil
     @ViewBuilder let sidebar: Sidebar
     @ViewBuilder let conversation: Conversation
     @State private var visibility: NavigationSplitViewVisibility = .all
@@ -30,7 +32,7 @@ struct MainChatLayout<Sidebar: View, Conversation: View>: View {
                     .tint(colours.accent)
             }
             .frame(minWidth: 480)
-            .navigationTitle(title ?? "")
+            .navigationTitle(rename == nil ? (title ?? "") : "")
             .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
             .toolbar {
                 if let copyLink {
@@ -47,8 +49,11 @@ struct MainChatLayout<Sidebar: View, Conversation: View>: View {
             if #available(macOS 26, *) {
                 ToolbarItem(placement: .navigation) { sidebarToggle }
                     .sharedBackgroundVisibility(.hidden)
+                ToolbarItem(placement: .navigation) { titleControl }
+                    .sharedBackgroundVisibility(.hidden)
             } else {
                 ToolbarItem(placement: .navigation) { sidebarToggle }
+                ToolbarItem(placement: .navigation) { titleControl }
             }
         }
         .searchable(text: search, placement: .sidebar, prompt: "Search")
@@ -74,10 +79,15 @@ struct MainChatLayout<Sidebar: View, Conversation: View>: View {
         }.help("Toggle Sidebar")
     }
 
+    @ViewBuilder private var titleControl: some View {
+        if let title, let rename {
+            InlineChatTitle(title: title, editing: editingTitle, rename: rename)
+                .font(.system(size: 13, weight: .semibold))
+        }
+    }
+
     private func copyLinkButton(_ copyLink: @escaping () -> Void) -> some View {
-        CopyFeedbackButton(title: "Copy Link", systemImage: "link", action: copyLink)
-            .labelStyle(.titleAndIcon).help("Copy Link")
-            .id(title)
+        HeaderCopyLink(action: copyLink).id(title)
     }
 }
 
@@ -106,21 +116,32 @@ struct ChatView: View {
     let icons: URL?
     var popOut: ((HistoryChat) -> Void)? = nil
     var openHistory: ((HistoryChat) -> Void)? = nil
+    var renamePopOut: ((UUID) -> Bool)? = nil
+    var historyChanged: () -> Void = {}
+    @State private var editingTitle = false
 
     var body: some View {
-        MainChatLayout(title: chat.currentChat?.title, copyLink: chat.currentChat.map { row in { copyToPasteboard(row.sessionPath) } }, search: $chat.search) {
+        MainChatLayout(title: chat.currentChat?.title, copyLink: chat.currentChat.map { row in { copyToPasteboard(row.sessionPath) } }, search: $chat.search, editingTitle: $editingTitle, rename: chat.currentChat.map { row in { rename(row.id, $0) } }) {
             HistorySidebar(settings: settings, sections: chat.historySections, selectedID: chat.currentChat?.id, search: $chat.search,
                            canChange: chat.canChange && !chat.inputLocked, newChat: { Task { await chat.newChat() } },
                            openChat: { row in if let openHistory { openHistory(row) } else { Task { await chat.openChat(row) } } },
                            pin: { chat.setPinned($0, pinned: !$0.pinned) },
                            colour: { chat.setColour($0, colour: $1) }, delete: { row in Task { await chat.deleteChat(row) } },
-                           popOut: popOut)
+                           popOut: popOut, rename: { rename($0.id, $1) }, beginRename: { row in
+                               if row.id == chat.currentChat?.id { editingTitle = true; return true }
+                               return renamePopOut?(row.id) ?? false
+                           })
         } conversation: {
             ChatConversation(chat: chat, icons: icons)
         }
+        .onChange(of: chat.currentChat?.id) { editingTitle = false }
         .alert("LiteChat", isPresented: Binding(get: { chat.notice != nil }, set: { if !$0 { chat.notice = nil } })) {
             Button("OK") { chat.notice = nil }
         } message: { Text(chat.notice ?? "") }
+    }
+    private func rename(_ id: UUID, _ title: String) {
+        chat.renameChat(id, title: title)
+        historyChanged()
     }
 }
 

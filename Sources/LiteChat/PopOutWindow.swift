@@ -32,12 +32,15 @@ struct PopOutLayout<Conversation: View>: View {
     }
 }
 
-private struct PopOutTitle: View {
+struct PopOutTitle: View {
     let row: HistoryChat
+    @Binding var editing: Bool
+    let rename: (String) -> Void
     var body: some View {
         HStack(spacing: 6) {
             if let colour = row.colour { Circle().fill(ChatColours.tag(colour)).frame(width: 8, height: 8) }
-            Text(row.title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+            InlineChatTitle(title: row.title, editing: $editing, rename: rename)
+                .font(.system(size: 13, weight: .semibold))
         }.frame(maxWidth: 220).fixedSize(horizontal: false, vertical: true)
     }
 }
@@ -51,9 +54,12 @@ private struct PopOutTitle: View {
     var floating: Bool { didSet { window.level = floating ? .floating : .normal; updateToolbar(); changed() } }
     private static let titleItem = NSToolbarItem.Identifier("ChatTitle")
     private static let pinItem = NSToolbarItem.Identifier("FloatOnTop")
+    private static let copyItem = NSToolbarItem.Identifier("CopyLink")
+    var editingTitle = false
     @ObservationIgnored let window: NSWindow
     @ObservationIgnored private let titleAccessory = NSTitlebarAccessoryViewController()
     @ObservationIgnored private let pinAccessory = NSTitlebarAccessoryViewController()
+    @ObservationIgnored private let copyAccessory = NSTitlebarAccessoryViewController()
     @ObservationIgnored private let changed: () -> Void
     @ObservationIgnored private let closed: () -> Void
     @ObservationIgnored private let historyChanged: () -> Void
@@ -85,6 +91,11 @@ private struct PopOutTitle: View {
             pin.frame = NSRect(x: 0, y: 0, width: 36, height: 28)
             pinAccessory.view = pin
             window.addTitlebarAccessoryViewController(pinAccessory)
+            copyAccessory.layoutAttribute = .right
+            let copy = NSHostingView(rootView: HeaderCopyLink(action: { [weak self] in self?.copyLink() }).frame(width: 28, height: 28))
+            copy.frame.size = copy.fittingSize
+            copyAccessory.view = copy
+            window.addTitlebarAccessoryViewController(copyAccessory)
         }
         window.isMovableByWindowBackground = true; window.isReleasedWhenClosed = false; window.contentMinSize = NSSize(width: 360, height: 320)
         window.level = floating ? .floating : .normal
@@ -95,7 +106,7 @@ private struct PopOutTitle: View {
     }
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
         if #available(macOS 26, *) { return [] }
-        return [Self.titleItem, .flexibleSpace, Self.pinItem]
+        return [Self.titleItem, .flexibleSpace, Self.copyItem, Self.pinItem]
     }
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
         toolbarDefaultItemIdentifiers(toolbar)
@@ -106,6 +117,11 @@ private struct PopOutTitle: View {
             item.label = "Chat Title"
             item.view = titleView(session.chat.currentChat ?? initialChat)
             item.visibilityPriority = .high
+        } else if identifier == Self.copyItem {
+            item.label = "Copy Link"; item.toolTip = "Copy Link"
+            let view = NSHostingView(rootView: HeaderCopyLink(action: { [weak self] in self?.copyLink() }))
+            view.frame.size = view.fittingSize
+            item.view = view
         } else if identifier == Self.pinItem {
             item.label = "Float on Top"
             item.toolTip = "Float on Top"
@@ -117,10 +133,18 @@ private struct PopOutTitle: View {
         return item
     }
     private func titleView(_ row: HistoryChat) -> NSView {
-        let view = NSHostingView(rootView: PopOutTitle(row: row))
-        view.frame.size = view.fittingSize
+        let view = NSHostingView(rootView: titleContent(row))
+        view.frame.size = NSSize(width: 220, height: 28)
         return view
     }
+    private func titleContent(_ row: HistoryChat) -> PopOutTitle {
+        PopOutTitle(row: row, editing: Binding(get: { [weak self] in self?.editingTitle ?? false }, set: { [weak self] in self?.editingTitle = $0; self?.updateToolbar() }), rename: { [weak self] title in
+            self?.session.chat.renameChat(row.id, title: title)
+            self?.historyDidChange()
+        })
+    }
+    func beginRename() { editingTitle = true; show(); updateToolbar() }
+    private func copyLink() { copyToPasteboard((session.chat.currentChat ?? initialChat).sessionPath) }
     @objc private func toggleFloating() { floating.toggle() }
     func updateToolbar() {
         let row = session.chat.currentChat ?? initialChat
@@ -128,13 +152,12 @@ private struct PopOutTitle: View {
         if #available(macOS 26, *) {
             // Resize the installed accessory rather than replacing its view hierarchy.
             if let view = titleAccessory.view as? NSHostingView<PopOutTitle> {
-                view.rootView = PopOutTitle(row: row)
-                view.frame.size.width = view.fittingSize.width
+                view.rootView = titleContent(row)
             }
             (pinAccessory.view as? NSButton)?.image = NSImage(systemSymbolName: floating ? "pin.fill" : "pin", accessibilityDescription: "Float on Top")
         }
         for item in window.toolbar?.items ?? [] {
-            if item.itemIdentifier == Self.titleItem { item.view = titleView(row) }
+            if item.itemIdentifier == Self.titleItem, let view = item.view as? NSHostingView<PopOutTitle> { view.rootView = titleContent(row) }
             if item.itemIdentifier == Self.pinItem {
                 item.image = NSImage(systemSymbolName: floating ? "pin.fill" : "pin", accessibilityDescription: "Float on Top")
             }
@@ -190,7 +213,7 @@ private struct PopOutHost: View {
 
 extension View {
     func chatSettingsAppearance(_ settings: ChatSettings) -> some View {
-        preferredColorScheme(settings.colorScheme).environment(\.chatAccent, settings.tint)
+        preferredColorScheme(settings.colorScheme).environment(\.chatTheme, settings.theme).environment(\.chatAccent, settings.tint)
             .environment(\.treeAnswerStyle, TreeAnswerStyle(colourEnabled: settings.colourTreeAnswers, preset: TreeColourRules.resolve(settings.colourPreset)))
     }
     func applyPromptSettings(_ settings: ChatSettings, chat: ChatViewModel) -> some View {

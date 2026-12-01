@@ -42,7 +42,7 @@ the light design is the standard macOS icon.
 
 ## Colour and type
 
-Dark mode first. Light mode uses matching light greys.
+System follows macOS. Light and Dark retain the original fixed palettes; Paper and Ember are named aliases of those palettes. Midnight, Forest, Sand and Rose are additional fixed appearances.
 
 | Token | Dark | Light | Use |
 |---|---|---|---|
@@ -55,6 +55,19 @@ Dark mode first. Light mode uses matching light greys.
 | `accent` | `#D97757` | `#C96442` | Default accent: send button, mark, focus |
 | `selection` | `#3A3A37` | `#E6E3D9` | Pop-out pin control and other custom highlights; sidebar selection is system |
 | `danger` | `#E5534B` | `#C93C37` | Errors, Delete |
+
+| Token | Midnight (dark) | Forest (dark) | Sand (light) | Rose (light) |
+|---|---|---|---|---|
+| `window` | `#19212E` | `#202B26` | `#F4EBDC` | `#F8EEF0` |
+| `surface` | `#263345` | `#2D3C34` | `#FFF8EB` | `#FFF8FA` |
+| `border` | `#39495D` | `#415448` | `#D9C9AF` | `#E5CDD4` |
+| `text` | `#E7EDF5` | `#EDF2E8` | `#342B21` | `#3B2931` |
+| `secondary` | `#A8B8CC` | `#B0C1B3` | `#6D5C48` | `#795764` |
+| `accent` | `#8BB8E8` | `#9FC69B` | `#986333` | `#A35475` |
+| `selection` | `#344760` | `#405449` | `#E6D5BA` | `#ECD5DC` |
+| `danger` | `#FF918C` | `#F69D91` | `#A63832` | `#AD354D` |
+
+Text and secondary text meet WCAG AA (4.5:1) on window and surface in all palettes.
 
 - SF Pro Text for all UI and answer text. Body 14, captions 12, section headings 12
   semibold in `secondary`.
@@ -69,17 +82,16 @@ Dark mode first. Light mode uses matching light greys.
 - Sidebar: native sidebar search field (`Search`), then `New`, `Pinned`, `Recents`.
   Cmd+F focuses search; Esc clears it.
 - Row menu: a vertical ellipsis in the system secondary colour, visible on hover and
-  on the selected row. Items: `Pin`, `Unpin`, `Open in New Window`, `Copy Link`, `Colour`, `Delete`.
+  on the selected row. Items: `Pin`, `Unpin`, `Open in New Window`, `Rename`, `Copy Link`, `Colour`, `Delete`.
 - Sidebar bottom right: plain secondary `gearshape` button with help `Settings`.
-  Menu sections: `Theme` (`System`, `Light`, `Dark`), `Accent Colour` (`Default`,
+  Menu sections: `Theme` (`System`, `Light`, `Dark`, `Ember`, `Paper`, `Midnight`, `Forest`, `Sand`, `Rose`), `Accent Colour` (`Default`,
   `Orange`, `Blue`, `Purple`, `Pink`, `Green`, `Graphite`; `Custom` if a different
-  colour is set). Current choices have checkmarks, accent choices use swatches where
-  supported. After a divider, `Settings…` opens the full Settings window. Both menus
+  colour is set). Current choices have checkmarks. All themes show a rounded tile with window colour and accent dot; accent choices show original-colour swatches. After a divider, `Settings…` opens the full Settings window. Both menus
   share the Settings window's appearance values.
 - Colour submenu: `None`, `Yellow`, `Green`, `Blue`, `Pink`, `Purple`, `Grey`.
-- Header: chat title, `Copy Link` (icon `link`), in the unified toolbar.
-- Chat titles everywhere: first non-empty line of the first user message, whitespace
-  collapsed and trimmed, at most 60 characters including a truncation ellipsis.
+- Header: chat title, icon-only `link` button with help `Copy Link`, in the unified toolbar without a bubble.
+- Chat titles default to the first non-empty line of the first user message, whitespace
+  collapsed and trimmed, at most 60 characters including a truncation ellipsis. Hover the title to reveal a pencil; click it or double-click the title to edit inline. Return or click away saves, Esc cancels; whitespace-only titles are rejected. Rename from the row menu edits the open header or the row itself. Manual titles persist across message edits and regenerations.
 - Sidebar rows: system hover and selection styling. No vertical bar or strip.
   A chat with a colour shows an 8 pt dot before its title.
 - Quick bar: placeholder `Ask anything`, chat menu label `New Chat` (items: `New Chat`,
@@ -99,17 +111,16 @@ Dark mode first. Light mode uses matching light greys.
 - Model menu: search field placeholder `Search models`, sections by provider name.
 - Answer actions on hover: icons only, `doc.on.doc` and `arrow.clockwise` (last answer
   only for regenerate), with help `Copy` and `Regenerate`.
-- User message action on hover: `pencil` icon with help `Edit`, below and aligned
+- User message action on hover: `pencil.line` icon with help `Edit`, below and aligned
   with the trailing edge of the bubble.
 - Edit state: the bubble becomes an editor with `Cancel` and `Send`.
 - Code block header: language name on the left, `Copy` on the right.
-- Copy buttons (code, tree and header link): `Copied` with a `checkmark`
-  icon for about 1.5 seconds, then the original label and icon. The answer Copy
-  button uses the same feedback but shows only the icon, never text.
+- Copy buttons (code and tree): `Copied` with a `checkmark`
+  icon for about 1.5 seconds, then the original label and icon. Answer Copy and both header link buttons use the same feedback but show only the icon, never text.
 - Running state: the send button becomes a stop button. `Thinking…` in `secondary`
   before the first text.
 - Pop-out window title bar: a small colour dot (8 pt) before the chat title, and a pin
-  toggle with help text `Float on Top`, both in the native traffic-light title bar row.
+  toggle with help text `Float on Top`, with the icon-only Copy Link immediately left of the pin, all in the native traffic-light title bar row.
   Plain title and pin, with no glass capsule or bubble; the main title is plain too.
   No colour strip, tinted bar or second header row.
   A chat with colour `None` shows no dot.
@@ -127,7 +138,7 @@ Dark mode first. Light mode uses matching light greys.
   `My Pi style`, `Custom`; for `Custom`, an editor below it; for `My Pi style`, the
   caption `Uses ~/.pi/agent/APPEND_SYSTEM.md`; hint
   `Changes apply when no answer is running.`), `Appearance` (`Theme`: `System`,
-  `Light`, `Dark`; `Accent Colour` with `Use Default`; `Colour Tree Answers` toggle;
+  `Light`, `Dark`, `Ember`, `Paper`, `Midnight`, `Forest`, `Sand`, `Rose` with colour tiles; `Accent Colour` with `Use Default`; `Colour Tree Answers` toggle;
   `Colour Preset` with `Same as Pi`, `Semantic`, `Vivid`, `Soft`, `Accessible`,
   `Mono`), `Shortcut` (`Show Quick Bar` with modifier and key menus).
 - Missing Pi style file note in Settings:

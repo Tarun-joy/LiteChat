@@ -104,6 +104,14 @@ struct CopyButton: View {
     }
 }
 
+struct HeaderCopyLink: View {
+    let action: () -> Void
+    var body: some View {
+        CopyFeedbackButton(title: "Copy Link", systemImage: "link", action: action)
+            .labelStyle(.iconOnly).buttonStyle(.plain).help("Copy Link")
+    }
+}
+
 struct CopyFeedbackButton: View {
     let title: String
     let systemImage: String

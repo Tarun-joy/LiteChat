@@ -162,7 +162,7 @@ private struct QuickBarHost: View {
     let icons: URL?
     var body: some View {
         QuickBarView(draft: controller.draft, icons: icons, send: controller.send, pickFiles: controller.pickFiles)
-            .preferredColorScheme(settings.colorScheme).environment(\.chatAccent, settings.tint)
+            .preferredColorScheme(settings.colorScheme).environment(\.chatTheme, settings.theme).environment(\.chatAccent, settings.tint)
             .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { controller.resize(to: $0) }
             .onExitCommand { controller.hide() }
             .alert("LiteChat", isPresented: Binding(get: { controller.draft.notice != nil }, set: { if !$0 { controller.draft.notice = nil } })) {

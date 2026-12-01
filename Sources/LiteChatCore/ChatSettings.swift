@@ -3,6 +3,14 @@ import Observation
 
 public enum ChatTheme: String, CaseIterable, Identifiable, Sendable {
     case system = "System", light = "Light", dark = "Dark"
+    case ember = "Ember", paper = "Paper", midnight = "Midnight", forest = "Forest", sand = "Sand", rose = "Rose"
+    public var fixedDark: Bool? {
+        switch self {
+        case .system: nil
+        case .dark, .ember, .midnight, .forest: true
+        case .light, .paper, .sand, .rose: false
+        }
+    }
     public var id: Self { self }
 }
 

@@ -17,9 +17,9 @@ installation on the same Mac and uses the Pi login for model access.
 - When the window closes, the app stays in the Dock with no engine process.
 - Cmd-Q stops everything. No daemon, no login item, no menu bar helper.
 - The UI uses standard Apple components. Custom components are avoided as far as possible.
-- Chat titles everywhere use the first non-empty line of the first user message,
+- Chat titles default to the first non-empty line of the first user message,
   with whitespace collapsed, trimmed, and truncated to 60 characters including an
-  ellipsis when needed. Image-only chats use `Image`.
+  ellipsis when needed. Image-only chats use `Image`. A manual rename persists in the history index and takes precedence over automatic titles, including after forks.
 
 ### Chat
 
@@ -62,8 +62,7 @@ installation on the same Mac and uses the Pi login for model access.
 ### Appearance
 
 - LiteChat has its own small theme picker in settings. It does not read Pi theme files.
-- Version 1 ships the basic themes only: Light and Dark.
-- LiteChat follows the macOS light and dark setting.
+- System follows macOS; Light and Dark retain their original fixed appearances. Six named themes are also available: Ember, Paper, Midnight, Forest, Sand and Rose. Each has a fixed light or dark palette with AA text contrast. Theme selection persists.
 - Each theme has a default accent colour. An accent colour setting overrides it.
 
 ### Engine
@@ -90,8 +89,8 @@ The look and feel follow the Claude macOS app. The design brief is `DESIGN.md`.
   "New" row, a "Pinned" section, and a "Recents" section with plain chat titles.
   Each chat row has a vertical ellipsis menu in system secondary colour on hover
   and when selected. A plain secondary gear button (`Settings`) is pinned to the
-  sidebar's bottom right. Its native menu offers Theme (System, Light, Dark),
-  Accent Colour (Default and named presets, with checkmarks on current choices),
+  sidebar's bottom right. Its native menu offers Theme (all nine choices with colour tiles),
+  Accent Colour (Default and named presets, with real colour swatches and checkmarks on current choices),
   and Settings… to open the full Settings window. Appearance values stay in sync
   with the Settings window.
 - Sidebar rows show hover and selection only as a soft background highlight, like a
@@ -103,10 +102,10 @@ The look and feel follow the Claude macOS app. The design brief is `DESIGN.md`.
   a plain sidebar toggle on macOS 26+. The conversation colour continues up to the
   window's top edge.
 - Pinned chats: a chat can be pinned and unpinned.
-- Header: the chat title and "Copy Link" in the system toolbar, not a separate band.
-- Copy buttons for code, tree and the toolbar link show `Copied` with a checkmark
+- Header: chat title and icon-only Copy Link in the system toolbar, not a separate band. Hover the title for a pencil; click it or double-click the title to rename inline. Return or clicking away saves, Esc cancels, and empty titles are rejected. Rename in both sidebar row menus edits the open header or the unopened row inline.
+- Copy buttons for code and tree show `Copied` with a checkmark
   for about 1.5 seconds after copying, then restore their original label. Answer
-  Copy uses the same feedback with only the checkmark icon, without text.
+  Copy and both header Copy Link buttons use the same feedback with only the checkmark icon, without text.
 - Empty chat: a short time-based greeting with the LiteChat mark, and the composer in
   the centre. The composer moves to the bottom after the first message.
 - Composer: a rounded card with one centred row by default: "+", `Ask anything`, and
@@ -197,7 +196,7 @@ The look and feel follow the Claude macOS app. The design brief is `DESIGN.md`.
 - A chat is open in at most one window at a time.
 - Option per window: float on top of other apps.
 - Colour tag per chat, shown as a small dot: before the title in the history list, and
-  before the title of the pop-out window. The pop-out title, dot, and float-on-top
+  before the title of the pop-out window. The pop-out title, dot, icon-only Copy Link (left of the pin), and float-on-top
   pin are in the native unified title bar beside the traffic lights, over the same
   seamless conversation surface. The main and pop-out titles and the pop-out pin are
   plain, with no glass capsule or bubble. No colour strip anywhere.
