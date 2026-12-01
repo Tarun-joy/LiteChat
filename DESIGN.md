@@ -23,7 +23,12 @@ bubble shape in the accent colour. Do not use the Claude sparkle.
 - Main window: 1200 x 800. Minimum 480 x 400. All windows are resizable, and layouts
   adapt. Below about 760 wide the sidebar hides and a toolbar button (SF Symbol
   `sidebar.left`) shows it.
-- Sidebar: 260 wide, translucent sidebar material.
+- Sidebar: 260 wide. It is the system sidebar of `NavigationSplitView` with a
+  `List` in `.sidebar` style. On macOS 26 and later this is Apple's floating Liquid
+  Glass sidebar, inset from the window edges. On macOS 15 it is the standard sidebar
+  material. LiteChat draws no custom sidebar fill, inset or divider.
+- Toolbar: the system unified toolbar, with no custom background band and no hard
+  divider under it.
 - Conversation column and composer: centred, maximum 720 wide.
 - Pop-out window: 520 x 640, no sidebar. Minimum 360 x 320.
 - Settings window: 520 wide, standard macOS Settings with tabs. Minimum 460 x 360.
@@ -35,20 +40,20 @@ Dark mode first. Light mode uses matching light greys.
 | Token | Dark | Light | Use |
 |---|---|---|---|
 | `window` | `#1F1F1E` | `#FAF9F5` | Conversation background |
-| `sidebar` | `#262624` (translucent) | `#F0EEE6` (translucent) | Sidebar |
+| `sidebar` | system | system | Not used: the system sidebar draws itself |
 | `surface` | `#30302E` | `#FFFFFF` | Composer card, user bubble, code block |
 | `border` | `#3E3E3A` | `#E3E1D8` | Composer and code block border, 1 pt |
 | `text` | `#F2F1EC` | `#1F1F1E` | Main text |
 | `secondary` | `#9C9A92` | `#6E6C66` | Captions, section headings, hints |
 | `accent` | `#D97757` | `#C96442` | Default accent: send button, mark, focus |
-| `selection` | `#3A3A37` | `#E6E3D9` | Selected sidebar row |
+| `selection` | `#3A3A37` | `#E6E3D9` | Pop-out pin control and other custom highlights; sidebar selection is system |
 | `danger` | `#E5534B` | `#C93C37` | Errors, Delete |
 
 - SF Pro Text for all UI and answer text. Body 14, captions 12, section headings 12
   semibold in `secondary`.
 - New York (system serif) only for the greeting, 32.
 - SF Mono 13 for code.
-- Corner radius: composer 14, user bubble 14, code block 8, sidebar row 8.
+- Corner radius: composer 14, user bubble 14, code block 8. Sidebar rows use system styling.
 - The accent colour is a setting. Show every accent use in `accent` so a change is easy
   to see.
 
@@ -58,8 +63,8 @@ Dark mode first. Light mode uses matching light greys.
 - Row menu: `Pin`, `Unpin`, `Open in New Window`, `Copy Link`, `Colour`, `Delete`.
 - Colour submenu: `None`, `Yellow`, `Green`, `Blue`, `Pink`, `Purple`, `Grey`.
 - Header: chat title, `Copy Link` (icon `link`, with the text on hover).
-- Sidebar rows: hover and selection are only a soft rounded background (`selection`).
-  No vertical bar or strip. A chat with a colour shows an 8 pt dot before its title.
+- Sidebar rows: system hover and selection styling. No vertical bar or strip.
+  A chat with a colour shows an 8 pt dot before its title.
 - Quick bar: placeholder `Ask anything`, chat menu label `New Chat` (items: `New Chat`,
   a divider, then recent chat titles), `+`, model menu, send. No `Open in New Window`
   button.

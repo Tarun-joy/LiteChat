@@ -9,6 +9,7 @@ struct MainChatLayout<Sidebar: View, Conversation: View>: View {
     @ViewBuilder let conversation: Conversation
     @State private var visibility: NavigationSplitViewVisibility = .all
     @State private var sizing = MainSplitSizing()
+    @Environment(\.chatColours) private var colours
 
     var body: some View {
         NavigationSplitView(columnVisibility: $visibility) {
@@ -16,6 +17,18 @@ struct MainChatLayout<Sidebar: View, Conversation: View>: View {
         } detail: {
             conversation
                 .frame(minWidth: 480)
+                .font(.system(size: 14, weight: .regular))
+                .foregroundStyle(colours.text)
+                .tint(colours.accent)
+                .background {
+                    if #available(macOS 26, *) {
+                        // Extend only the background, not the interactive conversation,
+                        // underneath the system's floating sidebar and toolbar.
+                        colours.window.backgroundExtensionEffect()
+                    } else {
+                        colours.window
+                    }
+                }
                 .navigationTitle(title ?? "")
                 .toolbar {
                     if let copyLink {
@@ -34,7 +47,6 @@ struct MainChatLayout<Sidebar: View, Conversation: View>: View {
             if value != .detailOnly, !sizing.makeRoomForSidebar() { visibility = .detailOnly }
         }
         .background(MainWindowReader { sizing.window = $0 })
-        .chatAppearance()
     }
 }
 

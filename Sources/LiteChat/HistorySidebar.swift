@@ -12,103 +12,82 @@ struct HistorySidebar: View {
     let colour: (HistoryChat, ChatColour?) -> Void
     let delete: (HistoryChat) -> Void
     var popOut: ((HistoryChat) -> Void)? = nil
-    @Environment(\.chatColours) private var colours
     @State private var searching = false
     @FocusState private var searchFocused: Bool
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                sidebarButton("New", icon: "plus", selected: selectedID == nil && !searching, action: newChat)
-                    .disabled(!canChange)
+        List(selection: selection) {
+            Button("New", systemImage: "plus", action: newChat)
+                .buttonStyle(.plain).disabled(!canChange).selectionDisabled()
+            Group {
                 if searching || !search.isEmpty {
-                    HStack(spacing: 9) {
+                    HStack {
                         Image(systemName: "magnifyingglass")
-                        TextField("Search", text: $search).textFieldStyle(.plain).focused($searchFocused)
+                        TextField("Search", text: $search).focused($searchFocused)
                         Button("Clear", systemImage: "xmark.circle.fill") {
                             search = ""; searching = false; searchFocused = false
-                        }.labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(colours.secondary)
-                    }.padding(.horizontal, 12).frame(height: 34)
-                        .chatCard(radius: 8, fill: colours.surface, border: colours.accent)
-                } else {
-                    sidebarButton("Search", icon: "magnifyingglass", selected: false) {
-                        searching = true; searchFocused = true
+                        }.labelStyle(.iconOnly).buttonStyle(.plain)
                     }
+                } else {
+                    Button("Search", systemImage: "magnifyingglass") {
+                        searching = true; searchFocused = true
+                    }.buttonStyle(.plain)
                 }
-                section("Pinned", rows: sections.pinned)
-                section("Recents", rows: sections.recents)
-            }.padding(.horizontal, 10).padding(.bottom, 12)
+            }.selectionDisabled()
+            section("Pinned", rows: sections.pinned)
+            section("Recents", rows: sections.recents)
         }
-        .background(colours.sidebar)
+        .listStyle(.sidebar)
+    }
+
+    // The open chat remains the source of truth: switching is asynchronous and
+    // may fail or activate a pop-out rather than change the main conversation.
+    private var selection: Binding<UUID?> {
+        Binding(get: { selectedID }, set: { id in
+            guard canChange, let id, id != selectedID,
+                  let row = (sections.pinned + sections.recents).first(where: { $0.id == id }) else { return }
+            openChat(row)
+        })
     }
 
     private func section(_ title: String, rows: [HistoryChat]) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(colours.secondary)
-                .padding(.leading, 12).padding(.bottom, 7)
+        Section(title) {
             ForEach(rows) { row in
-                HistoryRow(row: row, selected: selectedID == row.id, search: search, canChange: canChange,
-                           open: { openChat(row) }, pin: { pin(row) }, colour: { colour(row, $0) }, delete: { delete(row) },
+                HistoryRow(row: row, search: search, canChange: canChange,
+                           pin: { pin(row) }, colour: { colour(row, $0) }, delete: { delete(row) },
                            popOut: popOut.map { action in { action(row) } })
+                    .tag(row.id)
+                    .selectionDisabled(!canChange && row.id != selectedID)
             }
-        }.padding(.top, 24)
-    }
-
-    private func sidebarButton(_ title: String, icon: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        HoverRow(selected: selected) {
-            Button(action: action) {
-                HStack(spacing: 12) { Image(systemName: icon).frame(width: 14); Text(title); Spacer() }
-                    .padding(.horizontal, 12).frame(height: 34).contentShape(Rectangle())
-            }.buttonStyle(.plain)
         }
-    }
-}
-
-private struct HoverRow<Content: View>: View {
-    let selected: Bool
-    @ViewBuilder let content: Content
-    @State private var hovered = false
-    @Environment(\.chatColours) private var colours
-    var body: some View {
-        content.background(selected || hovered ? colours.selection : .clear, in: RoundedRectangle(cornerRadius: 8))
-            .onHover { hovered = $0 }
     }
 }
 
 private struct HistoryRow: View {
     let row: HistoryChat
-    let selected: Bool
     let search: String
     let canChange: Bool
-    let open: () -> Void
     let pin: () -> Void
     let colour: (ChatColour?) -> Void
     let delete: () -> Void
     let popOut: (() -> Void)?
-    @Environment(\.chatColours) private var colours
     @State private var hovered = false
 
     var body: some View {
-        HStack(spacing: 4) {
-            Button(action: open) {
-                HStack(spacing: 10) {
-                    if let tag = row.colour {
-                        Circle().fill(ChatColours.tag(tag)).frame(width: 8, height: 8)
-                    } else if row.pinned {
-                        Image(systemName: "bubble.left").frame(width: 14)
-                    }
-                    Text(highlightedTitle).lineLimit(1)
-                    Spacer(minLength: 0)
-                }.padding(.leading, 12).frame(height: 34).contentShape(Rectangle())
-            }.buttonStyle(.plain).disabled(!canChange)
-            if hovered {
-                Menu { actions } label: { Image(systemName: "ellipsis").frame(width: 18) }
-                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                    .foregroundStyle(colours.secondary).accessibilityLabel("Chat actions")
-                    .padding(.trailing, 8)
-            } else { Spacer().frame(width: 12) }
+        HStack {
+            if let tag = row.colour {
+                Circle().fill(ChatColours.tag(tag)).frame(width: 8, height: 8)
+            } else if row.pinned {
+                Image(systemName: "bubble.left")
+            }
+            Text(highlightedTitle).lineLimit(1)
+            Spacer(minLength: 0)
+            Menu { actions } label: { Image(systemName: "ellipsis") }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                .accessibilityLabel("Chat actions")
+                .opacity(hovered ? 1 : 0).allowsHitTesting(hovered).accessibilityHidden(!hovered)
         }
-        .background(selected || hovered ? colours.selection : .clear, in: RoundedRectangle(cornerRadius: 8))
+        .contentShape(Rectangle())
         .onHover { hovered = $0 }
         .contextMenu { actions }
     }

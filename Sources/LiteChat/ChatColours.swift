@@ -6,7 +6,6 @@ struct ChatColours {
     var overrideAccent: Color? = nil
     private func colour(_ darkHex: UInt32, _ lightHex: UInt32) -> Color { Self.rgb(dark ? darkHex : lightHex) }
     var window: Color { colour(0x1F1F1E, 0xFAF9F5) }
-    var sidebar: Color { colour(0x262624, 0xF0EEE6) }
     var surface: Color { colour(0x30302E, 0xFFFFFF) }
     var border: Color { colour(0x3E3E3A, 0xE3E1D8) }
     var text: Color { colour(0xF2F1EC, 0x1F1F1E) }

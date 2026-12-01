@@ -87,6 +87,10 @@ The look and feel follow the Claude macOS app. The design brief is `DESIGN.md`.
   section with plain chat titles. Each row has a "..." menu on hover.
 - Sidebar rows show hover and selection only as a soft background highlight, like a
   standard macOS source list. No vertical bar or strip on any row.
+- The sidebar is the system sidebar (`NavigationSplitView` with a `.sidebar` list): on
+  macOS 26 and later, Apple's floating Liquid Glass sidebar; on macOS 15, the standard
+  sidebar material. No custom sidebar background, margins or dividers. The toolbar is
+  the system toolbar with no custom background.
 - Pinned chats: a chat can be pinned and unpinned.
 - Header: the chat title on the left, and "Copy link" on the right.
 - Empty chat: a short time-based greeting with the LiteChat mark, and the composer in
