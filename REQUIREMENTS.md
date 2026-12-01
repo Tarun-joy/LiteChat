@@ -24,7 +24,7 @@ installation on the same Mac and uses the Pi login for model access.
 ### Chat
 
 - Chat only by default. Each chat can opt into Tools mode from the composer's `+`
-  popover, with `Read only` (the default) or `Read & write` permission. Read only
+  menu, with a `Permission` submenu for `Read only` (the default) or `Read & write`. Read only
   enables read, grep, find, ls and the installed web tools; Read & write uses the
   full Pi setup without a tool restriction. The choice persists per chat. New
   chats start with Tools off. Changes apply only when no answer is running.
@@ -126,8 +126,9 @@ The look and feel follow the Claude macOS app. The design brief is `DESIGN.md`.
   lines, then scrolls with a scrollbar. The buttons stay on the bottom row; attachment
   chips sit above the input. Return sends, Shift+Return makes a new line. Paste and
   drop of images work in the composer.
-- The composer's `+` opens a popover with `Attach Files…`, a `Tools` toggle and a
-  `Read only` / `Read & write` picker enabled only when Tools is on. A small wrench
+- The composer's `+` opens a native menu with `Attach Files…` (Cmd+U, also when
+  closed), a divider, a `Tools` toggle and a `Permission` submenu for
+  `Read only` / `Read & write`, enabled only when Tools is on. A small wrench
   beside the model menu indicates Tools is on.
 - Model and thinking level: small menus under the right edge of the composer, with the
   provider icon.

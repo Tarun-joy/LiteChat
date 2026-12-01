@@ -25,10 +25,6 @@ extension ChatSettings {
         image.lockFocus()
         NSColor(ChatColours.rgb(background)).setFill()
         NSBezierPath(roundedRect: NSRect(origin: .zero, size: size), xRadius: 3, yRadius: 3).fill()
-        NSColor.gray.withAlphaComponent(0.55).setStroke()
-        let border = NSBezierPath(roundedRect: NSRect(x: 0.5, y: 0.5, width: 13, height: 13), xRadius: 2.5, yRadius: 2.5)
-        border.lineWidth = 1
-        border.stroke()
         if let accent {
             NSColor(ChatColours.rgb(accent)).setFill()
             NSBezierPath(roundedRect: NSRect(x: 3, y: 3, width: 8, height: 8), xRadius: 1, yRadius: 1).fill()

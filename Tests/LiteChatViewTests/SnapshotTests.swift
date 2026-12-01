@@ -75,8 +75,7 @@ final class SnapshotTests: XCTestCase {
         for enabled in [false, true] {
             let tools = ChatTools(enabled: enabled)
             let suffix = enabled ? "on" : "off"
-            try render(ComposerToolsMenu(tools: tools, canChange: true, attach: {}, selectTools: { _ in })
-                .environment(\.colorScheme, .dark), to: directory.appending(path: "tools-menu-\(suffix).png"), scheme: .dark)
+            // The native menu is inspected interactively; offscreen hosts capture only its closed button.
             let composer = ComposerView(draft: .constant(""), attachments: [], model: model, models: [model], thinking: "off", thinkingLevels: ["off"], running: false, stopping: false, canSend: false, canChange: true, icons: root.appending(path: "Resources/Icons"), send: {}, stop: {}, attachFile: { _ in }, addImage: { _ in }, removeAttachment: { _ in }, selectModel: { _ in }, selectThinking: { _ in }, tools: tools)
             try render(composer.chatAppearance().environment(\.colorScheme, .dark).frame(width: 520), to: directory.appending(path: "tools-composer-\(suffix).png"), scheme: .dark)
         }
@@ -157,6 +156,20 @@ final class SnapshotTests: XCTestCase {
         // Native tab chrome cannot be rendered by ImageRenderer; render the actual tab contents.
         try render(GeneralSettings(settings: settings, models: [model], icons: icons).environment(\.colorScheme, .dark).frame(width: 520, height: 372), to: directory.appending(path: "settings-0.png"))
         try render(AppearanceSettings(settings: settings).environment(\.colorScheme, .dark).frame(width: 520, height: 372), to: directory.appending(path: "settings-1.png"))
+        for dark in [true, false] {
+            let menu = AppearanceMenuButton(settings: settings, dark: dark, openSettings: {}).makeCoordinator().menu()
+            let items = menu.items.filter { $0.image != nil }
+            let tiles = VStack(alignment: .leading, spacing: 4) {
+                ForEach(items, id: \.title) { item in
+                    HStack {
+                        if let image = item.image { Image(nsImage: image).renderingMode(.original) }
+                        Text(item.title)
+                    }
+                }
+            }.padding(12).background(dark ? Color.black : Color.white)
+                .foregroundStyle(dark ? Color.white : Color.black)
+            try render(tiles, to: directory.appending(path: "appearance-tiles-\(dark ? "dark" : "light").png"), scheme: dark ? .dark : .light)
+        }
         try render(ShortcutSettings(settings: settings, hotKeyError: nil).environment(\.colorScheme, .dark).frame(width: 520, height: 372), to: directory.appending(path: "settings-2.png"))
     }
 

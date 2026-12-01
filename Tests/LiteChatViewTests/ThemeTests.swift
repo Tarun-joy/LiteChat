@@ -32,16 +32,33 @@ final class ThemeTests: XCTestCase {
         let settings = ChatSettings(defaults: defaults)
         let coordinator = AppearanceMenuButton(settings: settings, dark: true, openSettings: {}).makeCoordinator()
         let menu = coordinator.menu()
+        func assertPixel(_ bitmap: NSBitmapImageRep, x: Int, y: Int, rgb: UInt32, file: StaticString = #filePath, line: UInt = #line) throws {
+            let pixel = try XCTUnwrap(bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB), file: file, line: line)
+            XCTAssertEqual(pixel.alphaComponent, 1, accuracy: 0.02, file: file, line: line)
+            // Compare against the centre of a solid tile rasterised on the same display,
+            // since AppKit's image colour space can differ from the palette's sRGB.
+            let reference = AppearanceTile.image(background: rgb)
+            let rep = try XCTUnwrap(NSBitmapImageRep(data: XCTUnwrap(reference.tiffRepresentation)))
+            let expected = try XCTUnwrap(rep.colorAt(x: rep.pixelsWide / 2, y: rep.pixelsHigh / 2)?.usingColorSpace(.sRGB))
+            XCTAssertEqual(pixel.redComponent, expected.redComponent, accuracy: 0.02, file: file, line: line)
+            XCTAssertEqual(pixel.greenComponent, expected.greenComponent, accuracy: 0.02, file: file, line: line)
+            XCTAssertEqual(pixel.blueComponent, expected.blueComponent, accuracy: 0.02, file: file, line: line)
+        }
         for theme in ChatTheme.allCases {
             let item = try XCTUnwrap(menu.item(withTitle: theme.rawValue))
             let image = try XCTUnwrap(item.image)
             XCTAssertFalse(image.isTemplate)
             XCTAssertEqual(image.size, NSSize(width: 14, height: 14))
+            let bitmap = try XCTUnwrap(NSBitmapImageRep(data: XCTUnwrap(image.tiffRepresentation)))
+            let palette = ThemePalette.resolve(theme, systemDark: true)
+            try assertPixel(bitmap, x: 0, y: bitmap.pixelsHigh / 2, rgb: palette.window)
+            try assertPixel(bitmap, x: bitmap.pixelsWide / 2, y: bitmap.pixelsHigh / 2, rgb: palette.accent)
         }
         let blue = try XCTUnwrap(menu.item(withTitle: "Blue")?.image)
         XCTAssertFalse(blue.isTemplate)
         XCTAssertEqual(blue.size, NSSize(width: 14, height: 14))
         let bitmap = try XCTUnwrap(NSBitmapImageRep(data: XCTUnwrap(blue.tiffRepresentation)))
+        try assertPixel(bitmap, x: 0, y: bitmap.pixelsHigh / 2, rgb: 0x007AFF)
         let pixel = try XCTUnwrap(bitmap.colorAt(x: bitmap.pixelsWide / 2, y: bitmap.pixelsHigh / 2)?.usingColorSpace(.sRGB))
         XCTAssertGreaterThan(pixel.blueComponent - pixel.redComponent, 0.65)
         let accentQuarter = try XCTUnwrap(bitmap.colorAt(x: bitmap.pixelsWide / 6, y: bitmap.pixelsHigh / 6)?.usingColorSpace(.sRGB))
