@@ -101,6 +101,10 @@ Dark mode first. Light mode uses matching light greys.
 
 ## Tree answers
 
+- A tree answer sits inside one block: a rounded card (radius 8) in `surface` with a
+  1 pt `border`, 12 pt padding, and a `Copy` button at its top right that copies the
+  whole tree text. A code block nested in the tree uses the `window` colour inside that
+  card so it stays visible. Prose before or after the tree stays outside the block.
 - A tree answer shows in SF Mono 13 with exact spacing. Connectors (`├─`, `│`, `└─`)
   are in `secondary`.
 - Reference for the target look: `/Users/nota/clip/clip-20261130-200254.png` (the owner's

@@ -114,6 +114,7 @@ The look and feel follow the Claude macOS app. The design brief is `DESIGN.md`.
 - The default is `My Pi style`. If the file is missing, LiteChat uses `Plain` and shows
   a short note in Settings.
 - A change applies when no answer is running, like a system prompt change.
+- A tree answer shows inside one block (a rounded card) with its own `Copy` button.
 - Tree answers (lines with `├─`, `│`, `└─`) show in a fixed-width font with exact
   spacing. Fenced code inside a tree leaf still shows as a code block with `Copy`.
 - Tree connectors look unbroken: every vertical line runs without gaps from its parent
