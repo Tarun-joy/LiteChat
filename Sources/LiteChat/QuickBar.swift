@@ -14,7 +14,7 @@ struct QuickBarView: View {
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 12) {
-            Image(systemName: "bubble.left.fill").font(.system(size: 21)).foregroundStyle(colours.accent).frame(height: 32)
+            LiteChatMark(size: 21).frame(height: 32)
             VStack(alignment: .leading, spacing: 4) {
                 if !draft.attachments.isEmpty {
                     ScrollView(.horizontal) {

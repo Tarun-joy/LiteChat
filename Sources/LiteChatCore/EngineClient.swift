@@ -60,6 +60,12 @@ public final class EngineClient {
         }
     }
 
+    public func logLogoResource() {
+        let directory = LiteChatLogo.directory()
+        let loaded = directory.flatMap { LiteChatLogo.load(from: $0) } != nil
+        log.write("LiteChat glyph load check: \(loaded ? "loaded" : "missing"); \(directory?.appending(path: "glyph.svg").absoluteString ?? "missing")")
+    }
+
     public func logHotKeyRegistration(succeeded: Bool) {
         log.write(succeeded ? "Global hotkey registered" : "Global hotkey registration failed")
     }

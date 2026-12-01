@@ -13,8 +13,14 @@ composer. LiteChat stays a macOS app built from standard SwiftUI controls (List,
 TextEditor, Menu, Button, Toggle, Form). Draw only what those controls can produce with
 layout and styling. Do not draw custom-drawn controls.
 
-Do not copy Claude brand marks or text. The LiteChat mark is original: a simple speech
-bubble shape in the accent colour. Do not use the Claude sparkle.
+Do not copy Claude brand marks or text. The original LiteChat mark is Reply Heel
+(`Resources/Logo/glyph.svg`), a taller-than-wide glyph shown as a template in the
+current accent colour. Fit it proportionally within 25 pt for greetings and error
+cards, and 21 pt for the quick bar. Do not use the Claude sparkle.
+
+The Reply Heel app icon pairs the glyph with a gradient squircle background. The
+Figma exports in `Resources/Logo/` include light, dark and monochrome designs;
+the light design is the standard macOS icon.
 
 ## Platform and sizes (points)
 

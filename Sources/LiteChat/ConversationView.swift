@@ -21,7 +21,7 @@ struct ConversationView<Composer: View>: View {
             if let startupError {
                 Spacer()
                 VStack(alignment: .leading, spacing: 12) {
-                    Image(systemName: "bubble.left.fill").font(.system(size: 25)).foregroundStyle(colours.accent)
+                    LiteChatMark(size: 25)
                     Text(startupError.title).font(.system(size: 16, weight: .semibold))
                     Text(startupError.body).foregroundStyle(colours.secondary).textSelection(.enabled)
                 }.frame(maxWidth: 350, alignment: .leading).padding(22)
@@ -30,7 +30,7 @@ struct ConversationView<Composer: View>: View {
                 Spacer(minLength: 20)
                 VStack(spacing: 29) {
                     HStack(spacing: 13) {
-                        Image(systemName: "bubble.left.fill").font(.system(size: 25)).foregroundStyle(colours.accent)
+                        LiteChatMark(size: 25)
                         Text(greeting).font(.system(size: 32, weight: .regular, design: .serif))
                     }
                     composer

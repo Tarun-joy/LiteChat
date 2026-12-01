@@ -26,6 +26,7 @@ final class RenderingTests: XCTestCase {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = root.appending(path: "Resources/Icons")
         try validateIcons(at: source)
+        try validateLogo(at: root.appending(path: "Resources/Logo"))
         // When make app has run, verify the actual packaged resource directory too.
         let app = root.appending(path: "dist/LiteChat.app")
         if FileManager.default.fileExists(atPath: app.path) {
@@ -33,7 +34,17 @@ final class RenderingTests: XCTestCase {
             let directory = try XCTUnwrap(ProviderIcons.directory(in: bundle))
             XCTAssertEqual(directory.path, app.appending(path: "Contents/Resources/Icons").path)
             try validateIcons(at: directory)
+            let logo = try XCTUnwrap(LiteChatLogo.directory(in: bundle))
+            XCTAssertEqual(logo.path, app.appending(path: "Contents/Resources/Logo").path)
+            try validateLogo(at: logo)
         }
+    }
+
+    @MainActor private func validateLogo(at directory: URL) throws {
+        let image = try XCTUnwrap(LiteChatLogo.load(from: directory))
+        XCTAssertTrue(image.isTemplate)
+        XCTAssertGreaterThan(image.size.width, 0)
+        XCTAssertEqual(image.size.width / image.size.height, 158.0 / 194.0, accuracy: 0.001)
     }
 
     @MainActor private func validateIcons(at directory: URL) throws {

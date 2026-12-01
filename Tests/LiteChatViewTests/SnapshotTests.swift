@@ -50,7 +50,7 @@ final class SnapshotTests: XCTestCase {
                         ComposerView(draft: .constant(""), attachments: name == "conversation" ? attachments : [], model: luna, models: models, thinking: "high", thinkingLevels: ["off", "low", "medium", "high"], running: false, stopping: false, canSend: true, canChange: true, icons: icons, send: {}, stop: {}, attachFile: { _ in }, addImage: { _ in }, removeAttachment: { _ in }, selectModel: { _ in }, selectThinking: { _ in })
                     }
                 }
-                try render(layout.environment(\.showMessageActions, true).environment(\.colorScheme, scheme).frame(width: width, height: height), to: directory.appending(path: "\(name)-\(suffix).png"), scheme: scheme)
+                try render(layout.environment(\.liteChatLogoDirectory, root.appending(path: "Resources/Logo")).environment(\.showMessageActions, true).environment(\.colorScheme, scheme).frame(width: width, height: height), to: directory.appending(path: "\(name)-\(suffix).png"), scheme: scheme)
             }
             let sidebar = HistorySidebar(settings: settings, sections: HistorySections(chats: Array(rows.prefix(5))), selectedID: rows[2].id, search: .constant(""), canChange: true, newChat: {}, openChat: { _ in }, pin: { _ in }, colour: { _, _ in }, delete: { _ in })
             try render(sidebar.environment(\.colorScheme, scheme).frame(width: 260, height: 500), to: directory.appending(path: "sidebar-\(suffix).png"), scheme: scheme)
@@ -107,7 +107,7 @@ final class SnapshotTests: XCTestCase {
         let row = HistoryChat(title: "HEIF to JPG conversion", sessionPath: "/example", provider: model.provider, modelID: model.modelID, colour: .yellow)
         let draft = QuickBarDraft(); draft.models = [model]; draft.modelID = model.id; draft.recents = [row]
         for scheme in [ColorScheme.dark, .light] {
-            try render(QuickBarView(draft: draft, icons: icons, send: {}, pickFiles: {}).environment(\.colorScheme, scheme).frame(width: 760), to: directory.appending(path: "quick-\(scheme == .dark ? "dark" : "light").png"))
+            try render(QuickBarView(draft: draft, icons: icons, send: {}, pickFiles: {}).environment(\.liteChatLogoDirectory, root.appending(path: "Resources/Logo")).environment(\.colorScheme, scheme).frame(width: 760), to: directory.appending(path: "quick-\(scheme == .dark ? "dark" : "light").png"))
         }
         let messages = [ChatMessage(role: .user, text: row.title), ChatMessage(role: .assistant, text: "## Convert a photo without losing the original\n\nOpen the HEIF image in Preview. Choose File → Export and select JPEG to save a copy beside the original.\n\n```sh\nsips -s format jpeg harbour.heic --out harbour.jpg\n```" )]
         for (width, height) in [(520.0, 640.0), (380.0, 420.0)] {

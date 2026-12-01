@@ -46,6 +46,7 @@ import LiteChatCore
     func cacheModels(_ models: [ChatModel]) { if !models.isEmpty { lastModels = models } }
     func applicationDidFinishLaunching(_ notification: Notification) {
         (try? mainSession.get())?.engine.logIconDirectory(icons)
+        (try? mainSession.get())?.engine.logLogoResource()
         updateHotKey()
         let saved = persistence.load()
         Task { for placement in saved {
