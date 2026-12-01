@@ -100,6 +100,38 @@ The look and feel follow the Claude macOS app. The design brief is `DESIGN.md`.
 - Typography and colour: SF Pro for all text, a serif only for the greeting,
   Claude-like dark greys with a warm accent, and matching light greys in light mode.
 
+### Answer format (version 1.1)
+
+- Settings has an "Answer format" choice: `Plain`, `My Pi style` and `Custom`.
+  - `Plain`: the short Markdown instruction that LiteChat 1.0 used.
+  - `My Pi style`: LiteChat reads `~/.pi/agent/APPEND_SYSTEM.md` when it starts `pi`
+    and passes that text with `--append-system-prompt`. LiteChat never copies the text,
+    because `~/.pi/AGENTS.md` keeps the response style only in that file.
+  - `Custom`: the user's own text, edited in Settings.
+- The default is `My Pi style`. If the file is missing, LiteChat uses `Plain` and shows
+  a short note in Settings.
+- A change applies when no answer is running, like a system prompt change.
+- Tree answers (lines with `├─`, `│`, `└─`) show in a fixed-width font with exact
+  spacing. Fenced code inside a tree leaf still shows as a code block with `Copy`.
+- Optional colour for tree answers, like the Pi terminal renderer
+  (`~/.pi/agent/extensions/ui-tree-response-style`): heading labels coloured by kind,
+  and the semantic tags `[I]`, `[P]`, `[M]`, `[S]`, `[O]` and `[!]` coloured in visual
+  code blocks.
+  - Settings: `Colour tree answers` (on by default) and `Colour preset`: `Same as Pi`
+    (default; reads `preset` from
+    `~/.pi/agent/state/ui-tree-response-style/config.json`), `Semantic`, `Vivid`,
+    `Soft`, `Accessible` and `Mono`.
+  - LiteChat ports the label rules and palettes from that extension. A change there does
+    not reach LiteChat until LiteChat is updated.
+
+### Window sizing (version 1.1)
+
+- Every window is resizable: the main window, pop-out windows and Settings.
+- Layouts adapt to the window size. The conversation column and the composer keep a
+  maximum width of 720 pt and shrink with the window.
+- Below about 760 pt wide, the main window hides the sidebar. A toolbar button shows it.
+- Minimum sizes: main window 480 x 400, pop-out window 360 x 320, Settings 460 x 360.
+
 ### Pop-out chat windows (version 1.1)
 
 - "Open in New Window" in the chat's "..." menu and in the File menu opens that chat in

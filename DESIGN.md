@@ -20,11 +20,13 @@ bubble shape in the accent colour. Do not use the Claude sparkle.
 
 - macOS 15 and later. Standard traffic lights, unified title bar, no visible toolbar
   border.
-- Main window: 1200 x 800. Minimum 720 x 480.
+- Main window: 1200 x 800. Minimum 480 x 400. All windows are resizable, and layouts
+  adapt. Below about 760 wide the sidebar hides and a toolbar button (SF Symbol
+  `sidebar.left`) shows it.
 - Sidebar: 260 wide, translucent sidebar material.
 - Conversation column and composer: centred, maximum 720 wide.
-- Pop-out window: 520 x 640, no sidebar.
-- Settings window: 520 wide, standard macOS Settings with tabs.
+- Pop-out window: 520 x 640, no sidebar. Minimum 360 x 320.
+- Settings window: 520 wide, standard macOS Settings with tabs. Minimum 460 x 360.
 
 ## Colour and type
 
@@ -80,10 +82,30 @@ Dark mode first. Light mode uses matching light greys.
     `Run pi in Terminal and log in to a provider, then reopen LiteChat.`
   - Provider error in the conversation: one line in `danger` under the user message,
     with the provider text.
-- Settings tabs: `General` (system prompt editor, `Reset`, `Apply`, hint
+- Settings tabs: `General` (system prompt editor showing the default
+  `You are a helpful assistant.`, `Reset`, `Apply`; `Answer Format` with `Plain`,
+  `My Pi style`, `Custom`; for `Custom`, an editor below it; for `My Pi style`, the
+  caption `Uses ~/.pi/agent/APPEND_SYSTEM.md`; hint
   `Changes apply when no answer is running.`), `Appearance` (`Theme`: `System`,
-  `Light`, `Dark`; `Accent Colour` with `Use Default`), `Shortcut` (`Show LiteChat`
-  with modifier and key menus).
+  `Light`, `Dark`; `Accent Colour` with `Use Default`; `Colour Tree Answers` toggle;
+  `Colour Preset` with `Same as Pi`, `Semantic`, `Vivid`, `Soft`, `Accessible`,
+  `Mono`), `Shortcut` (`Show LiteChat` with modifier and key menus).
+- Missing Pi style file note in Settings:
+  `APPEND_SYSTEM.md was not found. LiteChat uses Plain.`
+
+## Tree answers
+
+- A tree answer shows in SF Mono 13 with exact spacing. Connectors (`├─`, `│`, `└─`)
+  are in `secondary`.
+- With colour on, heading labels (the root line and labels that have children) use the
+  preset colour for their kind. Leaves stay in `text`.
+- Semantic preset colours (dark mode): root `#38BDF8`, success `#22C55E`, action
+  `#A855F7`, validation `#14B8A6`, file `#60A5FA`, commit `#EC4899`, next `#FB923C`,
+  warning `#F59E0B`, error `#F87171`, info `#818CF8`, detail `#94A3B8`.
+- In a visual code block, the tags `[I]` input, `[P]` process, `[M]` model, `[S]` store,
+  `[O]` output and `[!]` risk use distinct colours from the same preset.
+- A fenced code block inside a leaf stays a code block with a `Copy` button, indented
+  under its leaf.
 
 ## Frames to draw
 
@@ -114,6 +136,17 @@ name. Use auto layout. Use realistic sample content, not lorem ipsum.
 10. `10 Settings (Dark)`: the three tabs, side by side.
 11. `11 Main – Conversation (Light)`: frame 02 in light mode.
 12. `12 Main – Empty (Light)`: frame 01 in light mode.
+13. `13 Tree Answer (Dark)`: a conversation where the answer is a tree with a root
+    `Answer`, three branches (for example `Status`, `Steps`, `Caveats`), leaves, and one
+    fenced `txt` code block under a leaf with semantic tags. Two variants side by side:
+    colour on (Semantic preset) and colour off.
+14. `14 Settings – General and Appearance (Dark)`: the updated `General` tab with
+    `Answer Format` set to `My Pi style`, a second variant set to `Custom` with its
+    editor, and the updated `Appearance` tab.
+15. `15 Main – Narrow (Dark)`: the main window at 640 x 720 with the sidebar hidden, the
+    sidebar button in the toolbar, and the conversation and composer at full width.
+16. `16 Pop-out – Small (Dark)`: a pop-out window at 380 x 420 showing how the
+    conversation and composer adapt.
 
 ## Sample content
 
