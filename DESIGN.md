@@ -105,6 +105,10 @@ Dark mode first. Light mode uses matching light greys.
   1 pt `border`, 12 pt padding, and a `Copy` button at its top right that copies the
   whole tree text. A code block nested in the tree uses the `window` colour inside that
   card so it stays visible. Prose before or after the tree stays outside the block.
+- Vertical rhythm in a tree is consistent: every row is 18 pt tall with no extra gap, and
+  a nested block (code block or diagram) has the same 6 pt space above and below it.
+  Rows after a nested block continue on the same 18 pt rhythm. The connector lines run
+  through these spaces without a gap.
 - A tree answer shows in SF Mono 13 with exact spacing. Connectors (`├─`, `│`, `└─`)
   are in `secondary`.
 - Reference for the target look: `/Users/nota/clip/clip-20261130-200254.png` (the owner's
