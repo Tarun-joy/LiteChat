@@ -103,6 +103,9 @@ Dark mode first. Light mode uses matching light greys.
 
 - A tree answer shows in SF Mono 13 with exact spacing. Connectors (`├─`, `│`, `└─`)
   are in `secondary`.
+- Reference for the target look: `/Users/nota/clip/clip-20261130-200254.png` (the owner's
+  Pi terminal). Tight rows, connected lines, coloured branch labels, links in blue with
+  an underline, and inline code (such as a commit hash) in a warm code colour.
 - Connectors must look unbroken. Each vertical line runs without gaps from its parent
   branch down to its last child (`└─`), through line spacing and through any code block
   nested under a leaf. Each horizontal stub meets its vertical line exactly. Draw the
