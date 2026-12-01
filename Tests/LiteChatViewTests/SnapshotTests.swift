@@ -35,19 +35,25 @@ final class SnapshotTests: XCTestCase {
             """), ChatMessage(role: .user, text: "Can I convert a whole folder the same way?")]
         let attachments = [try ChatAttachment.image(name: "harbour.heic", data: Data(), mimeType: "image/png"), ChatAttachment(name: "notes.txt", text: "Example notes", image: nil)]
         let narrowMessages = [ChatMessage(role: .user, text: "Answer Format"), ChatMessage(role: .assistant, text: "## My Pi style\n\nUses ~/.pi/agent/APPEND_SYSTEM.md\n\nChanges apply when no answer is running.")]
+        let suite = "LiteChatSidebarSnapshot.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite)); defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = ChatSettings(defaults: defaults)
+        let singleLeaf = [ChatMessage(role: .user, text: "How are you?"), ChatMessage(role: .assistant, text: "Answer\n└─ I'm doing **well**, thanks.")]
         for scheme in [ColorScheme.dark, .light] {
             let suffix = scheme == .dark ? "dark" : "light"
-            for (name, content, width, height) in [("empty", [ChatMessage](), 1200.0, 800.0), ("conversation", messages, 1200, 800), ("narrow", narrowMessages, 640, 720)] {
-                let title = content.isEmpty ? nil : name == "narrow" ? "Answer Format" : titles[2]
+            for (name, content, width, height) in [("empty", [ChatMessage](), 1200.0, 800.0), ("conversation", messages, 1200, 800), ("narrow", narrowMessages, 640, 720), ("single-leaf", singleLeaf, 1000, 600)] {
+                let title = content.isEmpty ? nil : content.first?.text
                 let layout = MainChatLayout(title: title, copyLink: content.isEmpty ? nil : {}) {
-                    HistorySidebar(sections: HistorySections(chats: rows), selectedID: content.isEmpty ? nil : rows[2].id, search: .constant(""), canChange: true, newChat: {}, openChat: { _ in }, pin: { _ in }, colour: { _, _ in }, delete: { _ in })
+                    HistorySidebar(settings: settings, sections: HistorySections(chats: name == "single-leaf" ? Array(rows.prefix(3)) : rows), selectedID: content.isEmpty ? nil : rows[2].id, search: .constant(""), canChange: true, newChat: {}, openChat: { _ in }, pin: { _ in }, colour: { _, _ in }, delete: { _ in })
                 } conversation: {
                     ConversationView(messages: content, running: false, streaming: "", canChange: true, greeting: "Good evening", startupError: nil, starting: false, edit: { _, _ in }, regenerate: {}) {
                         ComposerView(draft: .constant(""), attachments: name == "conversation" ? attachments : [], model: luna, models: models, thinking: "high", thinkingLevels: ["off", "low", "medium", "high"], running: false, stopping: false, canSend: true, canChange: true, icons: icons, send: {}, stop: {}, attachFile: { _ in }, addImage: { _ in }, removeAttachment: { _ in }, selectModel: { _ in }, selectThinking: { _ in })
                     }
                 }
-                try render(layout.environment(\.colorScheme, scheme).frame(width: width, height: height), to: directory.appending(path: "\(name)-\(suffix).png"))
+                try render(layout.environment(\.showMessageActions, true).environment(\.colorScheme, scheme).frame(width: width, height: height), to: directory.appending(path: "\(name)-\(suffix).png"), scheme: scheme)
             }
+            let sidebar = HistorySidebar(settings: settings, sections: HistorySections(chats: Array(rows.prefix(5))), selectedID: rows[2].id, search: .constant(""), canChange: true, newChat: {}, openChat: { _ in }, pin: { _ in }, colour: { _, _ in }, delete: { _ in })
+            try render(sidebar.environment(\.colorScheme, scheme).frame(width: 260, height: 500), to: directory.appending(path: "sidebar-\(suffix).png"), scheme: scheme)
             try render(ModelPicker(models: models, selected: luna, search: .constant(""), icons: icons, select: { _ in }).environment(\.colorScheme, scheme).frame(width: 244, height: 212), to: directory.appending(path: "models-\(suffix).png"))
             for count in [0, 1, 3, 12] {
                 let text = (0..<count).map { "Line \($0 + 1) of the draft" }.joined(separator: "\n")
@@ -121,7 +127,7 @@ final class SnapshotTests: XCTestCase {
         try render(ShortcutSettings(settings: settings, hotKeyError: nil).environment(\.colorScheme, .dark).frame(width: 520, height: 372), to: directory.appending(path: "settings-2.png"))
     }
 
-    @MainActor private func render<V: View>(_ view: V, to url: URL) throws {
+    @MainActor private func render<V: View>(_ view: V, to url: URL, scheme: ColorScheme? = nil) throws {
         // ImageRenderer omits AppKit-backed controls and native scroll views on macOS.
         // Measure with it, then capture the same SwiftUI view in an offscreen host.
         let renderer = ImageRenderer(content: view)
@@ -129,6 +135,7 @@ final class SnapshotTests: XCTestCase {
         let size = NSSize(width: image.width, height: image.height)
         let hosting = NSHostingView(rootView: view)
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
+        if let scheme { window.appearance = NSAppearance(named: scheme == .dark ? .darkAqua : .aqua) }
         window.contentView = hosting
         hosting.frame = NSRect(origin: .zero, size: size)
         hosting.layoutSubtreeIfNeeded()

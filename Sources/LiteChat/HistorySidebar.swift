@@ -2,6 +2,7 @@ import SwiftUI
 import LiteChatCore
 
 struct HistorySidebar: View {
+    let settings: ChatSettings
     let sections: HistorySections
     let selectedID: UUID?
     @Binding var search: String
@@ -21,6 +22,11 @@ struct HistorySidebar: View {
             section("Recents", rows: sections.recents)
         }
         .listStyle(.sidebar)
+        .safeAreaInset(edge: .bottom) {
+            SidebarSettingsMenu(settings: settings)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .padding(12)
+        }
     }
 
     // The open chat remains the source of truth: switching is asynchronous and
@@ -36,7 +42,7 @@ struct HistorySidebar: View {
     private func section(_ title: String, rows: [HistoryChat]) -> some View {
         Section(title) {
             ForEach(rows) { row in
-                HistoryRow(row: row, search: search, canChange: canChange,
+                HistoryRow(row: row, search: search, canChange: canChange, selected: row.id == selectedID,
                            pin: { pin(row) }, colour: { colour(row, $0) }, delete: { delete(row) },
                            popOut: popOut.map { action in { action(row) } })
                     .tag(row.id)
@@ -50,11 +56,13 @@ private struct HistoryRow: View {
     let row: HistoryChat
     let search: String
     let canChange: Bool
+    let selected: Bool
     let pin: () -> Void
     let colour: (ChatColour?) -> Void
     let delete: () -> Void
     let popOut: (() -> Void)?
     @State private var hovered = false
+    private var actionsVisible: Bool { hovered || selected }
 
     var body: some View {
         HStack {
@@ -67,8 +75,10 @@ private struct HistoryRow: View {
             Spacer(minLength: 0)
             Menu { actions } label: { Image(systemName: "ellipsis") }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                .foregroundStyle(.secondary).tint(.secondary)
+                .rotationEffect(.degrees(90))
                 .accessibilityLabel("Chat actions")
-                .opacity(hovered ? 1 : 0).allowsHitTesting(hovered).accessibilityHidden(!hovered)
+                .opacity(actionsVisible ? 1 : 0).allowsHitTesting(actionsVisible).accessibilityHidden(!actionsVisible)
         }
         .contentShape(Rectangle())
         .onHover { hovered = $0 }

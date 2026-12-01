@@ -12,6 +12,54 @@ extension ChatSettings {
     }
 }
 
+/// Quick appearance controls share the app's observable Settings instance.
+struct SidebarSettingsMenu: View {
+    @Bindable var settings: ChatSettings
+    @Environment(\.chatColours) private var colours
+
+    private let accents: [(name: String, hex: String)] = [
+        ("Orange", "D97757"), ("Blue", "007AFF"), ("Purple", "AF52DE"),
+        ("Pink", "FF2D55"), ("Green", "34C759"), ("Graphite", "8E8E93")
+    ]
+
+    var body: some View {
+        Menu {
+            Section("Theme") {
+                Picker("Theme", selection: $settings.theme) {
+                    ForEach(ChatTheme.allCases) { Text($0.rawValue).tag($0) }
+                }.pickerStyle(.inline).labelsHidden()
+            }
+            Section("Accent Colour") {
+                Picker("Accent Colour", selection: $settings.accent) {
+                    swatch("Default", colour: ChatColours(dark: colours.dark).accent).tag(nil as String?)
+                    ForEach(accents, id: \.hex) { accent in
+                        swatch(accent.name, colour: ChatColours.rgb(UInt32(accent.hex, radix: 16)!)).tag(Optional(accent.hex))
+                    }
+                    if let hex = settings.accent, !accents.contains(where: { $0.hex == hex }) {
+                        swatch("Custom", colour: colours.accent).tag(Optional(hex))
+                    }
+                }.pickerStyle(.inline).labelsHidden()
+            }
+            Divider()
+            SettingsLink { Text("Settings…") }
+        } label: {
+            Image(systemName: "gearshape").font(.system(size: 16))
+        }
+        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        .foregroundStyle(.secondary).tint(.secondary)
+        .accessibilityLabel("Settings").help("Settings")
+    }
+
+    private func swatch(_ name: String, colour: Color) -> some View {
+        // Native menu items can carry a coloured SF Symbol image, but may
+        // discard a SwiftUI foregroundStyle on the label's icon.
+        let symbol = NSImage(systemSymbolName: "circle.fill", accessibilityDescription: nil)!
+            .withSymbolConfiguration(.init(paletteColors: [NSColor(colour)]))!
+        symbol.isTemplate = false
+        return Label { Text(name) } icon: { Image(nsImage: symbol) }
+    }
+}
+
 struct SettingsView: View {
     @Bindable var settings: ChatSettings
     let hotKeyError: String?

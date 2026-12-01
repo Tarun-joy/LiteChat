@@ -15,7 +15,12 @@ struct AnswerView: View {
                     if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         Markdown(text).markdownTheme(theme).textSelection(.enabled)
                     }
-                case .tree(let tree): TreeAnswerView(tree: tree)
+                case .tree(let tree):
+                    if let text = tree.plainMarkdown {
+                        Markdown(text).markdownTheme(theme).textSelection(.enabled)
+                    } else {
+                        TreeAnswerView(tree: tree)
+                    }
                 }
             }
         }.frame(maxWidth: .infinity, alignment: .leading)

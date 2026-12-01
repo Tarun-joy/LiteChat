@@ -102,13 +102,14 @@ struct MainChatLayout<Sidebar: View, Conversation: View>: View {
 
 struct ChatView: View {
     @Bindable var chat: ChatViewModel
+    let settings: ChatSettings
     let icons: URL?
     var popOut: ((HistoryChat) -> Void)? = nil
     var openHistory: ((HistoryChat) -> Void)? = nil
 
     var body: some View {
         MainChatLayout(title: chat.currentChat?.title, copyLink: chat.currentChat.map { row in { copyToPasteboard(row.sessionPath) } }, search: $chat.search) {
-            HistorySidebar(sections: chat.historySections, selectedID: chat.currentChat?.id, search: $chat.search,
+            HistorySidebar(settings: settings, sections: chat.historySections, selectedID: chat.currentChat?.id, search: $chat.search,
                            canChange: chat.canChange && !chat.inputLocked, newChat: { Task { await chat.newChat() } },
                            openChat: { row in if let openHistory { openHistory(row) } else { Task { await chat.openChat(row) } } },
                            pin: { chat.setPinned($0, pinned: !$0.pinned) },

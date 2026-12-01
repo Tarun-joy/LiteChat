@@ -62,7 +62,14 @@ Dark mode first. Light mode uses matching light greys.
 
 - Sidebar: native sidebar search field (`Search`), then `New`, `Pinned`, `Recents`.
   Cmd+F focuses search; Esc clears it.
-- Row menu: `Pin`, `Unpin`, `Open in New Window`, `Copy Link`, `Colour`, `Delete`.
+- Row menu: a vertical ellipsis in the system secondary colour, visible on hover and
+  on the selected row. Items: `Pin`, `Unpin`, `Open in New Window`, `Copy Link`, `Colour`, `Delete`.
+- Sidebar bottom right: plain secondary `gearshape` button with help `Settings`.
+  Menu sections: `Theme` (`System`, `Light`, `Dark`), `Accent Colour` (`Default`,
+  `Orange`, `Blue`, `Purple`, `Pink`, `Green`, `Graphite`; `Custom` if a different
+  colour is set). Current choices have checkmarks, accent choices use swatches where
+  supported. After a divider, `Settings…` opens the full Settings window. Both menus
+  share the Settings window's appearance values.
 - Colour submenu: `None`, `Yellow`, `Green`, `Blue`, `Pink`, `Purple`, `Grey`.
 - Header: chat title, `Copy Link` (icon `link`), in the unified toolbar.
 - Chat titles everywhere: first non-empty line of the first user message, whitespace
@@ -84,12 +91,15 @@ Dark mode first. Light mode uses matching light greys.
   example `GPT-5.6 Luna` then `High`). Thinking level is hidden for models without
   reasoning.
 - Model menu: search field placeholder `Search models`, sections by provider name.
-- Answer actions on hover: `Copy` and `Regenerate` (last answer only).
-- User message action on hover: `Edit`.
+- Answer actions on hover: icons only, `doc.on.doc` and `arrow.clockwise` (last answer
+  only for regenerate), with help `Copy` and `Regenerate`.
+- User message action on hover: `pencil` icon with help `Edit`, below and aligned
+  with the trailing edge of the bubble.
 - Edit state: the bubble becomes an editor with `Cancel` and `Send`.
 - Code block header: language name on the left, `Copy` on the right.
-- Copy buttons (code, tree, answer and header link): `Copied` with a `checkmark`
-  icon for about 1.5 seconds, then the original label and icon.
+- Copy buttons (code, tree and header link): `Copied` with a `checkmark`
+  icon for about 1.5 seconds, then the original label and icon. The answer Copy
+  button uses the same feedback but shows only the icon, never text.
 - Running state: the send button becomes a stop button. `Thinking…` in `secondary`
   before the first text.
 - Pop-out window title bar: a small colour dot (8 pt) before the chat title, and a pin
@@ -126,6 +136,9 @@ Dark mode first. Light mode uses matching light greys.
 - The card does not show the root line when it is `Answer`. The first visible rows are
   the top-level branches, and the trunk line starts at the middle of the first branch
   row. `Copy` still copies the original text, including the root line.
+- If hiding the `Answer` root leaves exactly one row with no nested blocks, render
+  that row's text as ordinary Markdown, with no tree card or connector. The answer
+  Copy action still copies the original text.
 - Vertical rhythm in a tree is consistent: every row is 18 pt tall with no extra gap, and
   a nested block (code block or diagram) has the same 6 pt space above and below it.
   Rows after a nested block continue on the same 18 pt rhythm. The connector lines run

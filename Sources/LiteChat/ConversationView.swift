@@ -63,6 +63,10 @@ struct ConversationView<Composer: View>: View {
     }
 }
 
+extension EnvironmentValues {
+    @Entry var showMessageActions = false
+}
+
 private struct MessageRow: View {
     let message: ChatMessage
     let canChange: Bool
@@ -70,7 +74,9 @@ private struct MessageRow: View {
     let edit: (String) -> Void
     let regenerate: () -> Void
     @Environment(\.chatColours) private var colours
+    @Environment(\.showMessageActions) private var forceActions
     @State private var hovered = false
+    private var actionsVisible: Bool { hovered || forceActions }
     @State private var editing = false
     @State private var editedText = ""
 
@@ -83,46 +89,53 @@ private struct MessageRow: View {
                 VStack(alignment: .leading, spacing: 12) {
                     AnswerView(answer: message.text)
                     HStack(spacing: 16) {
-                        CopyButton(text: message.text)
+                        CopyButton(text: message.text).help("Copy")
                         if canRegenerate {
                             Button("Regenerate", systemImage: "arrow.clockwise", action: regenerate)
-                                .buttonStyle(.plain).disabled(!canChange)
+                                .buttonStyle(.plain).help("Regenerate").disabled(!canChange)
                         }
-                    }.font(.system(size: 12)).foregroundStyle(colours.secondary)
-                        .opacity(hovered ? 1 : 0).accessibilityHidden(!hovered)
+                    }.labelStyle(.iconOnly).font(.system(size: 12)).foregroundStyle(colours.secondary)
+                        .opacity(actionsVisible ? 1 : 0).allowsHitTesting(actionsVisible).accessibilityHidden(!actionsVisible)
                 }
             case .user:
                 HStack(alignment: .top, spacing: 10) {
                     Spacer(minLength: 24)
-                    if !editing {
-                        Button("Edit", systemImage: "pencil") { editedText = message.text; editing = true }
-                            .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(colours.secondary)
-                            .opacity(hovered ? 1 : 0).disabled(!canChange).padding(.top, 12)
+                    VStack(alignment: .trailing, spacing: 8) {
+                        userBubble
+                        if !editing {
+                            Button("Edit", systemImage: "pencil") { editedText = message.text; editing = true }
+                                .labelStyle(.iconOnly).buttonStyle(.plain).font(.system(size: 12))
+                                .foregroundStyle(colours.secondary).help("Edit").disabled(!canChange)
+                                .opacity(actionsVisible ? 1 : 0).allowsHitTesting(actionsVisible).accessibilityHidden(!actionsVisible)
+                        }
                     }
-                    VStack(alignment: .leading, spacing: 8) {
-                        if editing {
-                            TextEditor(text: $editedText).scrollContentBackground(.hidden)
-                                .frame(minWidth: 220, minHeight: 45, maxHeight: 110)
-                            HStack {
-                                Spacer()
-                                Button("Cancel") { editing = false }
-                                Button("Send") { editing = false; edit(editedText) }
-                                    .buttonStyle(.borderedProminent).disabled(!canChange || (editedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && message.images.isEmpty))
-                            }.controlSize(.small)
-                        } else {
-                            if !message.text.isEmpty { Text(verbatim: message.text).textSelection(.enabled) }
-                        }
-                        ForEach(Array(message.images.enumerated()), id: \.offset) { _, image in
-                            if let encoded = image["data"]?.string, let data = Data(base64Encoded: encoded), let picture = NSImage(data: data) {
-                                Image(nsImage: picture).resizable().scaledToFit().frame(maxWidth: 160, maxHeight: 120)
-                            }
-                        }
-                    }.padding(.horizontal, 15).padding(.vertical, 12)
-                        .background(colours.surface, in: RoundedRectangle(cornerRadius: 14))
-                        .overlay { if editing { RoundedRectangle(cornerRadius: 14).strokeBorder(colours.accent) } }
                 }
             }
         }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle()).onHover { hovered = $0 }
+    }
+
+    private var userBubble: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if editing {
+                TextEditor(text: $editedText).scrollContentBackground(.hidden)
+                    .frame(minWidth: 220, minHeight: 45, maxHeight: 110)
+                HStack {
+                    Spacer()
+                    Button("Cancel") { editing = false }
+                    Button("Send") { editing = false; edit(editedText) }
+                        .buttonStyle(.borderedProminent).disabled(!canChange || (editedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && message.images.isEmpty))
+                }.controlSize(.small)
+            } else {
+                if !message.text.isEmpty { Text(verbatim: message.text).textSelection(.enabled) }
+            }
+            ForEach(Array(message.images.enumerated()), id: \.offset) { _, image in
+                if let encoded = image["data"]?.string, let data = Data(base64Encoded: encoded), let picture = NSImage(data: data) {
+                    Image(nsImage: picture).resizable().scaledToFit().frame(maxWidth: 160, maxHeight: 120)
+                }
+            }
+        }.padding(.horizontal, 15).padding(.vertical, 12)
+            .background(colours.surface, in: RoundedRectangle(cornerRadius: 14))
+            .overlay { if editing { RoundedRectangle(cornerRadius: 14).strokeBorder(colours.accent) } }
     }
 }
 

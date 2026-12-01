@@ -29,6 +29,13 @@ public struct TreeAnswer: Equatable, Sendable {
     public let rows: [Row]
     public var visibleRoot: String? { root == "Answer" ? nil : root }
 
+    /// A lone leaf beneath the hidden Answer root needs no tree presentation.
+    /// Keep the parsed rows and original text intact for copying.
+    public var plainMarkdown: String? {
+        guard root == "Answer", rows.count == 1, rows[0].code.isEmpty else { return nil }
+        return rows[0].label
+    }
+
     public func isHeading(at index: Int) -> Bool {
         index + 1 < rows.count && rows[index + 1].depth > rows[index].depth
     }

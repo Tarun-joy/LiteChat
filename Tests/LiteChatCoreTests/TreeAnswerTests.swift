@@ -67,6 +67,27 @@ final class TreeAnswerTests: XCTestCase {
         XCTAssertEqual(TreeAnswerParser.split("    Answer\n    └─ Done"), [.markdown("    Answer\n    └─ Done")])
     }
 
+    func testSingleLeafUsesPlainMarkdownAndPreservesOriginal() throws {
+        let original = "Answer\n└─ I'm doing **well**, thanks."
+        let result = try tree(original)
+        XCTAssertEqual(result.plainMarkdown, "I'm doing **well**, thanks.")
+        XCTAssertEqual(result.original, original)
+        XCTAssertNil(try tree("Other root\n└─ Done").plainMarkdown)
+        XCTAssertNil(try tree("└─ Done").plainMarkdown)
+    }
+
+    func testTwoLeavesKeepTreePresentation() throws {
+        let result = try tree("Answer\n├─ One\n└─ Two")
+        XCTAssertNil(result.plainMarkdown)
+        XCTAssertEqual(result.rows.count, 2)
+    }
+
+    func testSingleLeafWithNestedCodeKeepsTreePresentation() throws {
+        let result = try tree("Answer\n└─ Example\n   ```swift\n   let x = 1\n   ```")
+        XCTAssertNil(result.plainMarkdown)
+        XCTAssertEqual(result.rows.first?.code.first?.text, "let x = 1\n")
+    }
+
     func testTopLevelLeafIsNotHeading() throws {
         let result = try tree("Answer\n└─ Done")
         XCTAssertFalse(result.isHeading(at: 0))

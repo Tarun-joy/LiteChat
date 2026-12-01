@@ -87,7 +87,12 @@ The look and feel follow the Claude macOS app. The design brief is `DESIGN.md`.
   custom-drawn controls.
 - Sidebar: native sidebar search field (FTS5; Cmd+F focuses, Esc clears), then a
   "New" row, a "Pinned" section, and a "Recents" section with plain chat titles.
-  Each chat row has a "..." menu on hover.
+  Each chat row has a vertical ellipsis menu in system secondary colour on hover
+  and when selected. A plain secondary gear button (`Settings`) is pinned to the
+  sidebar's bottom right. Its native menu offers Theme (System, Light, Dark),
+  Accent Colour (Default and named presets, with checkmarks on current choices),
+  and Settings… to open the full Settings window. Appearance values stay in sync
+  with the Settings window.
 - Sidebar rows show hover and selection only as a soft background highlight, like a
   standard macOS source list. No vertical bar or strip on any row.
 - The sidebar is the system sidebar (`NavigationSplitView` with a `.sidebar` list): on
@@ -98,8 +103,9 @@ The look and feel follow the Claude macOS app. The design brief is `DESIGN.md`.
   window's top edge.
 - Pinned chats: a chat can be pinned and unpinned.
 - Header: the chat title and "Copy Link" in the system toolbar, not a separate band.
-- Copy buttons for code, tree, answer and the toolbar link show `Copied` with a
-  checkmark for about 1.5 seconds after copying, then restore their original label.
+- Copy buttons for code, tree and the toolbar link show `Copied` with a checkmark
+  for about 1.5 seconds after copying, then restore their original label. Answer
+  Copy uses the same feedback with only the checkmark icon, without text.
 - Empty chat: a short time-based greeting with the LiteChat mark, and the composer in
   the centre. The composer moves to the bottom after the first message.
 - Composer: a rounded card with one centred row by default: "+", `Ask anything`, and
@@ -110,7 +116,9 @@ The look and feel follow the Claude macOS app. The design brief is `DESIGN.md`.
 - Model and thinking level: small menus under the right edge of the composer, with the
   provider icon.
 - Messages: user messages in right-aligned bubbles. Answers as plain text with no
-  bubble and no role labels.
+  bubble and no role labels. Edit is an icon-only pencil below the user bubble,
+  aligned to its trailing edge. Answer Copy and Regenerate are also icon-only.
+  These actions appear on hover and have help tooltips.
 - Answers render full Markdown (headings, lists, quotes, tables, code) through
   `MarkdownUI` 2.4.1 (MIT). This replaces the earlier "no third-party packages" rule
   for this one dependency.
@@ -130,7 +138,9 @@ The look and feel follow the Claude macOS app. The design brief is `DESIGN.md`.
 - A change applies when no answer is running, like a system prompt change.
 - A tree answer shows inside one block (a rounded card) with its own `Copy` button.
 - The block hides the root line when it is `Answer`, because the block already is the
-  answer. `Copy` still copies the original text.
+  answer. If exactly one row with no nested blocks remains after hiding that root,
+  display its text as ordinary Markdown without a tree block or connector. `Copy`
+  still copies the original text.
 - Tree rows have one consistent height, and a nested block has the same space above and
   below it, so the vertical spacing stays even across leaves.
 - Tree answers (lines with `├─`, `│`, `└─`) show in a fixed-width font with exact
