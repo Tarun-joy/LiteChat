@@ -61,8 +61,8 @@ Dark mode first. Light mode uses matching light greys.
 - Sidebar rows: hover and selection are only a soft rounded background (`selection`).
   No vertical bar or strip. A chat with a colour shows an 8 pt dot before its title.
 - Quick bar: placeholder `Ask anything`, chat menu label `New Chat` (items: `New Chat`,
-  a divider, then recent chat titles), button `Open in New Window` (SF Symbol
-  `macwindow.badge.plus`, text on hover), `+`, model menu, send.
+  a divider, then recent chat titles), `+`, model menu, send. No `Open in New Window`
+  button.
 - Greeting by local time: `Good morning` (5 to 12), `Good afternoon` (12 to 17),
   `Good evening` (17 to 22), `Late night thoughts` (22 to 5).
 - Composer placeholder: `Ask anything`.
@@ -175,7 +175,7 @@ name. Use auto layout. Use realistic sample content, not lorem ipsum.
 17. `17 Quick Bar (Dark)`: the quick bar floating over a blurred desktop. Size about
     760 x 64, radius 14, `surface` with a subtle shadow and `border`. Left: the LiteChat
     mark, then the input. Right: the chat menu `New Chat`, the model menu with provider
-    icon, `+`, `Open in New Window`, and the accent send button. Variants: (a) empty,
+    icon, `+`, and the accent send button. Variants: (a) empty,
     (b) typed text with one image chip under the input, (c) chat menu open with
     `New Chat` and 5 recent titles, (d) light mode.
 

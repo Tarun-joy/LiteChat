@@ -143,12 +143,10 @@ The look and feel follow the Claude macOS app. The design brief is `DESIGN.md`.
   bar with the LiteChat mark, an input, a chat menu and a send button.
 - Chat menu: `New Chat` (default) and the 5 most recent chats, so a message can continue
   one of them.
-- Controls: the model menu with the provider icon, `+` for attachments, paste and drop
-  for images, and `Open in New Window`.
+- Controls: the model menu with the provider icon, `+` for attachments, and paste and
+  drop for images. No `Open in New Window` button in the bar.
 - Return sends. The bar hides, and the chat opens in the main window with the answer
   streaming there. The main window opens if it was closed.
-- `Open in New Window` sends the message the same way, but into a new pop-out window
-  instead of the main window.
 - The bar hides on Esc, on the hotkey again, and when another app or window gets focus.
   A draft that was not sent stays in the bar for the next time.
 - The bar does not answer by itself, so it needs no `pi` process of its own. It uses the
