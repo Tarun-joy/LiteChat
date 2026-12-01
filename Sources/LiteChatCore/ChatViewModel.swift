@@ -28,8 +28,11 @@ public final class ChatViewModel {
     public private(set) var thinkingLevel = "off"
     public private(set) var thinkingLevels: [String] = []
     public var models: [ChatModel] { engine.models.compactMap(ChatModel.init) }
-    public var canChange: Bool { isReady && !isRunning && !isChangingModel && !isStopping }
-    public var canSend: Bool { selectedModel != nil && canChange && (!draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty) && (selectedModel?.supportsImages == true || !attachments.contains { $0.image != nil }) }
+    public private(set) var restorationFailed = false
+    public private(set) var inputLocked = false
+    public var canChange: Bool { isReady && !isRunning && !isChangingModel && !isStopping && !restorationFailed }
+    public var canEditInput: Bool { !inputLocked && !isChangingModel && !restorationFailed }
+    public var canSend: Bool { selectedModel != nil && canChange && !inputLocked && (!draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty) && (selectedModel?.supportsImages == true || !attachments.contains { $0.image != nil }) }
     public var isReady: Bool { if case .ready = engine.state { true } else { false } }
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let store: HistoryStore
@@ -84,7 +87,16 @@ public final class ChatViewModel {
     /// Apply system-prompt and answer-format changes only when no turn or session command is outstanding.
     public func applySystemPromptIfIdle() async {
         let settings = ChatSettings(defaults: defaults)
-        guard canChange, settings.systemPrompt != engine.systemPrompt || settings.appendSystemPrompt != engine.appendSystemPrompt else { return }
+        guard canChange, !inputLocked, settings.systemPrompt != engine.systemPrompt || settings.appendSystemPrompt != engine.appendSystemPrompt else { return }
+        await restoreAfterRestart()
+    }
+
+    public func retryRestoration() async {
+        guard restorationFailed, !isChangingModel else { return }
+        await restoreAfterRestart()
+    }
+
+    private func restoreAfterRestart() async {
         let saved = currentChat
         let previousModel = selectedModel
         let previousThinking = thinkingLevel
@@ -103,6 +115,9 @@ public final class ChatViewModel {
                 guard lifetime == token else { return }
             }
             if let previousModel { try await applyModel(previousModel, lifetime: token) }
+            else if let saved, let model = models.first(where: { $0.provider == saved.provider && $0.modelID == saved.modelID }) {
+                try await applyModel(model, lifetime: token)
+            } else { try await refreshThinking(lifetime: token) }
             guard lifetime == token else { return }
             if thinkingLevels.contains(previousThinking) {
                 _ = try await engine.command("set_thinking_level", fields: ["level": .string(previousThinking)])
@@ -110,8 +125,13 @@ public final class ChatViewModel {
                 thinkingLevel = previousThinking
             }
             if saved != nil { try await reloadMessages(lifetime: token) }
+            if lifetime == token { restorationFailed = false }
         } catch {
-            if lifetime == token { selectedModel = nil; addError(error.localizedDescription) }
+            if lifetime == token {
+                selectedModel = nil; restorationFailed = true
+                eventTask?.cancel(); eventTask = nil; engine.stop()
+                addError(error.localizedDescription)
+            }
         }
     }
 
@@ -133,6 +153,8 @@ public final class ChatViewModel {
         isRunning = false
         isStopping = false
         isChangingModel = false
+        restorationFailed = false
+        inputLocked = false
         selectedModel = nil
         thinkingLevels = []
         streamingText = ""
@@ -165,22 +187,55 @@ public final class ChatViewModel {
     }
 
     public func newChat() async {
-        guard canChange else { return }
+        guard !inputLocked else { return }
+        await changeToNewChat()
+    }
+
+    @discardableResult private func changeToNewChat(preserveInput: Bool = false) async -> Bool {
+        guard canChange else { return false }
         let token = lifetime
         isChangingModel = true
         defer { if lifetime == token { isChangingModel = false } }
         do {
             try await switchCommand("new_session", fields: [:])
-            guard lifetime == token else { return }
+            guard lifetime == token else { return false }
             registry.releaseAll(by: windowID)
-            currentChat = nil; messages = []; draft = ""; attachments = []
+            currentChat = nil; messages = []
+            if !preserveInput { draft = ""; attachments = [] }
             try await applyDefault(lifetime: token)
-        } catch { if lifetime == token { addError(error.localizedDescription) } }
+            return lifetime == token
+        } catch { if lifetime == token { addError(error.localizedDescription) }; return false }
+    }
+
+    /// Keep the source input until the destination explicitly restores its chat.
+    public func beginPopOutTransfer() async -> Bool {
+        guard canChange, !inputLocked else { return false }
+        inputLocked = true
+        if await changeToNewChat(preserveInput: true) { return true }
+        inputLocked = false
+        return false
+    }
+
+    public func finishPopOutTransfer(to destination: ChatViewModel?) {
+        guard inputLocked else { return }
+        if let destination {
+            destination.draft = draft; destination.attachments = attachments
+            draft = ""; attachments = []
+        } else if !draft.isEmpty || !attachments.isEmpty {
+            notice = "Could not move the chat. Your draft and attachments remain here."
+        }
+        inputLocked = false
     }
 
     public func openChat(_ requested: HistoryChat) async {
-        guard canChange, requested.id != currentChat?.id else { return }
-        guard registry.claim(requested.id, by: windowID) else { notice = "This chat is open in another window."; return }
+        guard !inputLocked else { return }
+        _ = await changeToChat(requested)
+    }
+
+    @discardableResult private func changeToChat(_ requested: HistoryChat) async -> Bool {
+        guard canChange else { return false }
+        if requested.id == currentChat?.id { return true }
+        guard registry.claim(requested.id, by: windowID) else { notice = "This chat is open in another window."; return false }
         let token = lifetime
         isChangingModel = true
         defer {
@@ -192,7 +247,7 @@ public final class ChatViewModel {
         do {
             guard let chat = try store.chat(requested.id), isPrivatePath(chat.sessionPath) else { throw EngineError.invalidResponse }
             try await switchCommand("switch_session", fields: ["sessionPath": .string(chat.sessionPath)])
-            guard lifetime == token else { return }
+            guard lifetime == token else { return false }
             if let previous = currentChat { registry.release(previous.id, by: windowID) }
             currentChat = chat; messages = []; draft = ""; attachments = []; selectedModel = nil
             do {
@@ -201,7 +256,23 @@ public final class ChatViewModel {
             } catch { notice = error.localizedDescription }
             try await reloadMessages(lifetime: token)
             try await persist(lifetime: token, allowEmpty: true)
-        } catch { if lifetime == token { addError(error.localizedDescription) } }
+            return lifetime == token
+        } catch {
+            if lifetime == token {
+                addError(error.localizedDescription)
+                // A failed switch may have changed Pi's session. Do not persist until recovered.
+                restorationFailed = true; selectedModel = nil
+                eventTask?.cancel(); eventTask = nil; engine.stop()
+            }
+            return false
+        }
+    }
+
+    public func restoreChat(_ requested: HistoryChat) async -> Bool {
+        if restorationFailed { await retryRestoration() }
+        guard !restorationFailed else { return false }
+        if eventTask == nil { await start() }
+        return await changeToChat(requested)
     }
 
     public func setPinned(_ chat: HistoryChat, pinned: Bool) {
@@ -215,7 +286,7 @@ public final class ChatViewModel {
     }
 
     public func deleteChat(_ chat: HistoryChat) async {
-        guard canChange else { return }
+        guard canChange, !inputLocked else { return }
         if let owner = registry.owner(of: chat.id), owner != windowID { notice = "Close the other chat window before deleting this chat."; return }
         if currentChat?.id == chat.id {
             await newChat()
@@ -235,47 +306,50 @@ public final class ChatViewModel {
     }
 
     public func addAttachment(_ attachment: ChatAttachment) {
+        guard canEditInput else { return }
         guard attachment.image == nil || selectedModel?.supportsImages == true else { notice = "This model does not accept images."; return }
         attachments.append(attachment)
     }
     public func attachFile(_ url: URL) {
         do { addAttachment(try ChatAttachment.file(url)) } catch { notice = error.localizedDescription }
     }
-    public func removeAttachment(_ id: UUID) { attachments.removeAll { $0.id == id } }
+    public func removeAttachment(_ id: UUID) { if canEditInput { attachments.removeAll { $0.id == id } } }
 
     /// Called by the quick bar after the main window is available. Never overwrite an unsent main draft.
     public func handOff(_ request: QuickChatRequest) async -> Bool {
-        guard request.hasContent, canChange, draft.isEmpty, attachments.isEmpty else { return false }
+        guard request.hasContent, canChange, !inputLocked, draft.isEmpty, attachments.isEmpty else { return false }
+        inputLocked = true
+        let token = lifetime
+        defer { if lifetime == token { inputLocked = false } }
         if let id = request.targetID {
             guard let target = try? store.chat(id), registry.owner(of: id) == nil || registry.owner(of: id) == windowID else { return false }
-            await openChat(target)
-            guard currentChat?.id == id else { return false }
+            guard await changeToChat(target), lifetime == token else { return false }
         } else {
-            await newChat()
-            guard currentChat == nil else { return false }
+            guard await changeToNewChat(), lifetime == token else { return false }
         }
         if let modelID = request.modelID {
             guard let model = models.first(where: { $0.id == modelID }) else { return false }
-            await selectModel(model)
-            guard selectedModel?.id == modelID else { return false }
+            await changeModel(model)
+            guard lifetime == token, selectedModel?.id == modelID else { return false }
         }
         guard canChange, selectedModel != nil, selectedModel?.supportsImages == true || !request.attachments.contains(where: { $0.image != nil }) else { return false }
-        draft = request.draft
-        attachments = request.attachments
-        guard canSend else { return false }
-        await send()
-        return true
+        return await submit(draft: request.draft, attachments: request.attachments)
     }
 
     public func send() async {
-        guard canSend else { return }
-        let text = ([draft] + attachments.compactMap { attachment in attachment.text.map { "File: \(attachment.name)\n\($0)" } }).filter { !$0.isEmpty }.joined(separator: "\n\n")
-        let images = attachments.compactMap(\.image)
+        guard canSend, !inputLocked else { return }
+        let request = QuickChatRequest(draft: draft, targetID: currentChat?.id, modelID: selectedModel?.id, attachments: attachments)
         draft = ""; attachments = []
-        await prompt(text, images: images)
+        _ = await submit(draft: request.draft, attachments: request.attachments)
     }
 
-    private func prompt(_ text: String, images: [JSONValue]) async {
+    private func submit(draft: String, attachments: [ChatAttachment]) async -> Bool {
+        let text = ([draft] + attachments.compactMap { attachment in attachment.text.map { "File: \(attachment.name)\n\($0)" } }).filter { !$0.isEmpty }.joined(separator: "\n\n")
+        let images = attachments.compactMap(\.image)
+        return await prompt(text, images: images)
+    }
+
+    @discardableResult private func prompt(_ text: String, images: [JSONValue]) async -> Bool {
         messages.append(.init(role: .user, text: text, images: images))
         let id = UUID()
         turn = id
@@ -296,13 +370,16 @@ public final class ChatViewModel {
                     indexAcceptedPrompt()
                 }
             }
+            return true
         } catch {
+            let accepted = turn == id && promptAccepted
             if turn == id { finalError = error.localizedDescription; await finishTurn() }
+            return accepted
         }
     }
 
     public func editAndResend(_ message: ChatMessage, text: String) async {
-        guard canChange, selectedModel != nil, message.role == .user, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !message.images.isEmpty else { return }
+        guard canChange, !inputLocked, selectedModel != nil, message.role == .user, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !message.images.isEmpty else { return }
         guard message.images.isEmpty || selectedModel?.supportsImages == true else { notice = "This model does not accept images."; return }
         let token = lifetime
         isChangingModel = true
@@ -337,6 +414,11 @@ public final class ChatViewModel {
     }
 
     public func selectModel(_ model: ChatModel) async {
+        guard !inputLocked else { return }
+        await changeModel(model)
+    }
+
+    private func changeModel(_ model: ChatModel) async {
         guard canChange else { return }
         let token = lifetime
         isChangingModel = true
@@ -368,7 +450,7 @@ public final class ChatViewModel {
     }
 
     public func selectThinking(_ level: String) async {
-        guard canChange, thinkingLevels.contains(level) else { return }
+        guard canChange, !inputLocked, thinkingLevels.contains(level) else { return }
         let token = lifetime
         isChangingModel = true
         defer { if lifetime == token { isChangingModel = false } }

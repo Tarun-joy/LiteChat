@@ -30,7 +30,7 @@ public struct TreeAnswer: Equatable, Sendable {
     public var visibleRoot: String? { root == "Answer" ? nil : root }
 
     public func isHeading(at index: Int) -> Bool {
-        rows[index].depth == 0 || (index + 1 < rows.count && rows[index + 1].depth > rows[index].depth)
+        index + 1 < rows.count && rows[index + 1].depth > rows[index].depth
     }
 }
 
@@ -111,6 +111,10 @@ public enum TreeAnswerParser {
             }
             if let fence = Fence(line.text) {
                 outerFence = fence; prose += line.raw; index += 1; continue
+            }
+            // Four-space or tab indentation starts Markdown code outside an established tree.
+            if line.text.hasPrefix("    ") || line.text.hasPrefix("\t") {
+                prose += line.raw; index += 1; continue
             }
             // A root is either Answer or a one-line paragraph immediately before a branch.
             let possibleRoot = line.text.trimmingCharacters(in: .whitespaces)

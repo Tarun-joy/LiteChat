@@ -61,6 +61,18 @@ final class TreeAnswerTests: XCTestCase {
         XCTAssertEqual(adjacent.count, 2)
     }
 
+    func testIndentedMarkdownCodeIsNotTree() {
+        let source = "    project/\n    ├─ Sources\n    └─ Tests\n"
+        XCTAssertEqual(TreeAnswerParser.split(source), [.markdown(source)])
+        XCTAssertEqual(TreeAnswerParser.split("    Answer\n    └─ Done"), [.markdown("    Answer\n    └─ Done")])
+    }
+
+    func testTopLevelLeafIsNotHeading() throws {
+        let result = try tree("Answer\n└─ Done")
+        XCTAssertFalse(result.isHeading(at: 0))
+        XCTAssertEqual(TreeColourRules.headingKinds(in: result), [nil])
+    }
+
     func testOrdinaryMarkdownFenceIsNotTree() {
         let source = "Prose\n\n```txt\nAnswer\n└─ File\n```\n\nEnd"
         XCTAssertEqual(TreeAnswerParser.split(source), [.markdown(source)])

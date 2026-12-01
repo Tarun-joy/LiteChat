@@ -56,6 +56,7 @@ import LiteChatCore
         hotKeyStatus.error = hotKey.register(modifier: settings.hotKeyModifier, key: settings.hotKeyKey)
         (try? mainSession.get())?.engine.logHotKeyRegistration(succeeded: hotKeyStatus.error == nil)
     }
+    weak var mainWindow: NSWindow?
     var reopenWindow: (() -> Void)?
     func showChat() { NSApp.activate(ignoringOtherApps: true); reopenWindow?() }
     func openHistory(_ row: HistoryChat) {
@@ -72,11 +73,12 @@ import LiteChatCore
         guard opening.insert(row.id).inserted else { return }
         defer { opening.remove(row.id) }
         guard let store = try? historyStore.get(), let main = try? mainSession.get() else { return }
-        var draft = "", attachments: [ChatAttachment] = []
+        var transferring = false
+        defer { if transferring { main.chat.finishPopOutTransfer(to: nil) } }
         if registry.owner(of: row.id) == main.id {
             guard main.chat.canChange else { main.chat.notice = "Wait for the current answer to finish before moving this chat."; return }
-            draft = main.chat.draft; attachments = main.chat.attachments
-            await main.chat.newChat()
+            guard await main.chat.beginPopOutTransfer() else { return }
+            transferring = true
             guard registry.owner(of: row.id) == nil else { return }
         }
         guard let latest = try? store.chat(row.id) else { return }
@@ -86,15 +88,10 @@ import LiteChatCore
             changed: { [weak self] in self?.savePlacements() }, closed: { [weak self] in self?.popOutClosed(row.id) }, historyChanged: { [weak self] in self?.refreshHistory() }, models: { [weak self] in self?.cacheModels($0) })
         popOuts[row.id] = controller
         controller.show(); savePlacements()
-        if !draft.isEmpty || !attachments.isEmpty {
-            // Wait for the pop-out to restore the session before restoring its unsent draft.
-            for _ in 0..<300 {
-                guard popOuts[row.id] != nil else { return }
-                if session.chat.canChange && session.chat.currentChat?.id == row.id {
-                    session.chat.draft = draft; attachments.forEach(session.chat.addAttachment); break
-                }
-                try? await Task.sleep(for: .milliseconds(50))
-            }
+        let restored = await controller.restore()
+        if transferring, restored, popOuts[row.id] === controller {
+            main.chat.finishPopOutTransfer(to: session.chat)
+            transferring = false
         }
     }
     private func savePlacements() { if !terminating { persistence.save(popOuts.values.map(\.placement)) } }
@@ -153,12 +150,13 @@ private struct ChatWindow: View {
                     .onChange(of: session.chat.history) { delegate.refreshHistory() }
                     .onDisappear { session.close() }
                     .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { notification in
-                        if let window = notification.object as? NSWindow, window.title == "LiteChat" { session.close() }
+                        if let window = notification.object as? NSWindow, window === delegate.mainWindow { session.close() }
                     }
                     .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in session.chat.refreshHistory() }
             case .failure(let error): Text(error.localizedDescription).foregroundStyle(.red).padding()
             }
         }.frame(minWidth: 480, minHeight: 400).chatSettingsAppearance(delegate.settings)
+            .background(MainWindowReader { delegate.mainWindow = $0 })
             .onAppear { delegate.reopenWindow = { [openWindow] in openWindow(id: "chat") } }
     }
 }

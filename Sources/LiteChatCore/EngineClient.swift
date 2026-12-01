@@ -37,8 +37,14 @@ public final class EngineClient {
     public var systemPrompt: String { configuration.systemPrompt }
     public private(set) var appendSystemPrompt: AppendSystemPrompt = .plain
     @ObservationIgnored private let log: DiagnosticLog
+    @ObservationIgnored private let resolveExecutables: () async throws -> EngineExecutables
 
-    public init(configuration: EngineConfiguration) {
+    public convenience init(configuration: EngineConfiguration) {
+        self.init(configuration: configuration, resolveExecutables: ExecutableResolver.resolve)
+    }
+
+    init(configuration: EngineConfiguration, resolveExecutables: @escaping () async throws -> EngineExecutables) {
+        self.resolveExecutables = resolveExecutables
         self.configuration = configuration
         self.log = DiagnosticLog(url: configuration.logFile)
     }
@@ -70,7 +76,7 @@ public final class EngineClient {
         events = stream.stream
         eventContinuation = stream.continuation
         do {
-            let executables = try await ExecutableResolver.resolve()
+            let executables = try await resolveExecutables()
             guard generation == run else { throw EngineError.stopped }
             try Task.checkCancellation()
             log.write("Pi path: \(executables.pi.path); Node path: \(executables.node.path)")

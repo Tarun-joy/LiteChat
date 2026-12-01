@@ -52,7 +52,7 @@ struct ChatView: View {
     var body: some View {
         MainChatLayout(title: chat.currentChat?.title, copyLink: chat.currentChat.map { row in { copyToPasteboard(row.sessionPath) } }) { toggle in
             HistorySidebar(sections: chat.historySections, selectedID: chat.currentChat?.id, search: $chat.search,
-                           canChange: chat.canChange, newChat: { Task { await chat.newChat() } },
+                           canChange: chat.canChange && !chat.inputLocked, newChat: { Task { await chat.newChat() } },
                            openChat: { row in if let openHistory { openHistory(row) } else { Task { await chat.openChat(row) } } },
                            pin: { chat.setPinned($0, pinned: !$0.pinned) },
                            colour: { chat.setColour($0, colour: $1) }, delete: { row in Task { await chat.deleteChat(row) } },
@@ -70,12 +70,18 @@ struct ChatConversation: View {
     @Bindable var chat: ChatViewModel
     let icons: URL?
     var body: some View {
+        if chat.restorationFailed {
+            VStack(spacing: 12) {
+                Text("Could not restore the chat. Your saved chat is unchanged.")
+                Button("Retry") { Task { await chat.retryRestoration() } }.disabled(chat.isChangingModel)
+            }.frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
             ConversationView(messages: chat.messages, running: chat.isRunning, streaming: chat.streamingText,
-                             canChange: chat.canChange, greeting: ChatGreeting.text(hour: Calendar.current.component(.hour, from: Date())),
+                             canChange: chat.canChange && !chat.inputLocked, greeting: ChatGreeting.text(hour: Calendar.current.component(.hour, from: Date())),
                              startupError: PresentationError.from(chat.engine.state), starting: chat.engine.state == .starting,
                              edit: { message, text in Task { await chat.editAndResend(message, text: text) } },
                              regenerate: { Task { await chat.regenerate() } }) {
-                ComposerView(draft: $chat.draft, attachments: chat.attachments, model: chat.selectedModel,
+                ComposerView(draft: Binding(get: { chat.draft }, set: { if chat.canEditInput { chat.draft = $0 } }), attachments: chat.attachments, model: chat.selectedModel,
                              models: chat.models, thinking: chat.thinkingLevel, thinkingLevels: chat.thinkingLevels,
                              running: chat.isRunning, stopping: chat.isStopping, canSend: chat.canSend, canChange: chat.canChange,
                              icons: icons, send: { Task { await chat.send() } }, stop: { Task { await chat.stop() } },
@@ -88,6 +94,8 @@ struct ChatConversation: View {
                              }, removeAttachment: chat.removeAttachment,
                              selectModel: { model in Task { await chat.selectModel(model) } },
                              selectThinking: { level in Task { await chat.selectThinking(level) } })
+                    .disabled(!chat.canEditInput)
             }
+        }
     }
 }

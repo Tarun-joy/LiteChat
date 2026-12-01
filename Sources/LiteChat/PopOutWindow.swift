@@ -7,9 +7,19 @@ struct PopOutView: View {
     let initialChat: HistoryChat
     let icons: URL?
     @Binding var floating: Bool
+    let restored: Bool
+    let restoring: Bool
+    let retry: () -> Void
     var body: some View {
         PopOutLayout(row: chat.currentChat ?? initialChat, floating: $floating) {
-            ChatConversation(chat: chat, icons: icons)
+            if restored && chat.currentChat?.id == initialChat.id {
+                ChatConversation(chat: chat, icons: icons)
+            } else {
+                VStack(spacing: 12) {
+                    if restoring { ProgressView("Opening chat…") }
+                    else { Text("Could not restore this chat."); Button("Retry", action: retry) }
+                }.frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
         }.alert("LiteChat", isPresented: Binding(get: { chat.notice != nil }, set: { if !$0 { chat.notice = nil } })) {
             Button("OK") { chat.notice = nil }
         } message: { Text(chat.notice ?? "") }
@@ -42,6 +52,9 @@ struct PopOutLayout<Conversation: View>: View {
 @MainActor @Observable final class PopOutController: NSObject, NSWindowDelegate {
     let session: WindowSession
     let initialChat: HistoryChat
+    private(set) var restored = false
+    private(set) var restoring = true
+    @ObservationIgnored private var isClosed = false
     var floating: Bool { didSet { window.level = floating ? .floating : .normal; changed() } }
     @ObservationIgnored let window: NSWindow
     @ObservationIgnored private let changed: () -> Void
@@ -62,11 +75,19 @@ struct PopOutLayout<Conversation: View>: View {
     }
     var placement: PopOutPlacement { .init(chatID: initialChat.id, frame: window.frame, floating: floating) }
     func show() { window.makeKeyAndOrderFront(nil) }
+    func restore() async -> Bool {
+        guard !isClosed else { return false }
+        restoring = true
+        let success = await session.chat.restoreChat(initialChat)
+        restored = success && !isClosed
+        restoring = false
+        return restored
+    }
     func windowDidMove(_ notification: Notification) { changed() }
     func windowDidResize(_ notification: Notification) { changed() }
     func historyDidChange() { historyChanged() }
     func windowWillClose(_ notification: Notification) {
-        session.close(); closed()
+        isClosed = true; session.close(); closed()
         window.contentView = nil
     }
 }
@@ -78,14 +99,10 @@ private struct PopOutHost: View {
     let models: ([ChatModel]) -> Void
     var body: some View {
         let chat = controller.session.chat
-        PopOutView(chat: chat, initialChat: controller.initialChat, icons: icons, floating: $controller.floating)
+        PopOutView(chat: chat, initialChat: controller.initialChat, icons: icons, floating: $controller.floating, restored: controller.restored, restoring: controller.restoring, retry: { Task { _ = await controller.restore(); models(chat.models) } })
             .frame(minWidth: 360, minHeight: 320)
             .chatSettingsAppearance(settings)
-            .task {
-                await controller.session.start()
-                if chat.canChange { await chat.openChat(controller.initialChat) }
-                models(chat.models)
-            }
+            .onChange(of: controller.restored) { if controller.restored { models(chat.models) } }
             .onChange(of: chat.models) { if !chat.models.isEmpty { models(chat.models) } }
             .onChange(of: chat.history) { controller.historyDidChange() }
             .applyPromptSettings(settings, chat: chat)

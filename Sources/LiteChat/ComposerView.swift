@@ -157,6 +157,7 @@ struct ModelPicker: View {
 
 /// NSTextView supplies native multiline editing, IME, and pasteboard handling; Return alone is a send action.
 struct MessageInput: NSViewRepresentable {
+    @Environment(\.isEnabled) private var isEnabled
     @Binding var text: String
     let textColour: NSColor
     let send: () -> Void
@@ -187,6 +188,7 @@ struct MessageInput: NSViewRepresentable {
         context.coordinator.parent = self
         guard let editor = scroll.documentView as? InputTextView else { return }
         if editor.string != text { editor.string = text }
+        editor.isEditable = isEnabled
         editor.textColor = textColour
         editor.insertionPointColor = textColour
         editor.send = send
@@ -205,11 +207,13 @@ private final class InputTextView: NSTextView {
     var send: (() -> Void)?
     var pasteImage: ((Data) -> Void)?
     override func keyDown(with event: NSEvent) {
+        guard isEditable else { super.keyDown(with: event); return }
         if !hasMarkedText(), [36, 76].contains(event.keyCode), !event.modifierFlags.contains(.shift) {
             send?()
         } else { super.keyDown(with: event) }
     }
     override func paste(_ sender: Any?) {
+        guard isEditable else { return }
         if let image = NSImage(pasteboard: .general), let tiff = image.tiffRepresentation,
            let bitmap = NSBitmapImageRep(data: tiff), let png = bitmap.representation(using: .png, properties: [:]) {
             pasteImage?(png)
