@@ -105,6 +105,9 @@ Dark mode first. Light mode uses matching light greys.
   1 pt `border`, 12 pt padding, and a `Copy` button at its top right that copies the
   whole tree text. A code block nested in the tree uses the `window` colour inside that
   card so it stays visible. Prose before or after the tree stays outside the block.
+- The card does not show the root line when it is `Answer`. The first visible rows are
+  the top-level branches, and the trunk line starts at the middle of the first branch
+  row. `Copy` still copies the original text, including the root line.
 - Vertical rhythm in a tree is consistent: every row is 18 pt tall with no extra gap, and
   a nested block (code block or diagram) has the same 6 pt space above and below it.
   Rows after a nested block continue on the same 18 pt rhythm. The connector lines run
