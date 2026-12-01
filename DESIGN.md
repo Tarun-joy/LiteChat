@@ -71,8 +71,9 @@ Dark mode first. Light mode uses matching light greys.
 - Code block header: language name on the left, `Copy` on the right.
 - Running state: the send button becomes a stop button. `Thinking…` in `secondary`
   before the first text.
-- Pop-out window title bar: chat title, colour strip, and a pin toggle with help text
-  `Float on Top`.
+- Pop-out window title bar: a small colour dot (8 pt) before the chat title, and a pin
+  toggle with help text `Float on Top`. No colour strip or tinted bar on the window.
+  A chat with colour `None` shows no dot.
 - Errors:
   - Pi missing: title `Pi is not installed`, body
     `Install Pi with npm install -g @earendil-works/pi-coding-agent, then reopen LiteChat.`
@@ -129,8 +130,8 @@ name. Use auto layout. Use realistic sample content, not lorem ipsum.
 6. `06 Search (Dark)`: Search active in the sidebar, with matching chats and the
    matched words in `text` weight semibold.
 7. `07 Edit Message (Dark)`: a user bubble in edit state.
-8. `08 Pop-out Window (Dark)`: a compact chat window with the colour strip and the pin
-   toggle on, beside a small part of the main window.
+8. `08 Pop-out Window (Dark)`: a compact chat window with the colour dot before the
+   title and the pin toggle on, beside a small part of the main window.
 9. `09 Errors (Dark)`: three small frames for Pi missing, Node missing and no login,
    plus one conversation with an inline provider error.
 10. `10 Settings (Dark)`: the three tabs, side by side.

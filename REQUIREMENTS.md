@@ -94,9 +94,9 @@ The look and feel follow the Claude macOS app. The design brief is `DESIGN.md`.
   provider icon.
 - Messages: user messages in right-aligned bubbles. Answers as plain text with no
   bubble and no role labels.
-- Answers render full Markdown (headings, lists, quotes, tables, code) through a
-  Markdown package. This replaces the earlier "no third-party packages" rule for this
-  one dependency.
+- Answers render full Markdown (headings, lists, quotes, tables, code) through
+  `MarkdownUI` 2.4.1 (MIT). This replaces the earlier "no third-party packages" rule
+  for this one dependency.
 - Typography and colour: SF Pro for all text, a serif only for the greeting,
   Claude-like dark greys with a warm accent, and matching light greys in light mode.
 
@@ -141,7 +141,8 @@ The look and feel follow the Claude macOS app. The design brief is `DESIGN.md`.
   answer at the same time. A window's `pi` stops when that window closes.
 - A chat is open in at most one window at a time.
 - Option per window: float on top of other apps.
-- Colour tag per chat, shown as a strip in the history list and on the pop-out window.
+- Colour tag per chat, shown as a strip in the history list and as a small dot before
+  the title of the pop-out window. The window itself has no colour strip.
 - Pop-out windows reopen where they were when LiteChat starts again.
 
 ### Speed and resources
