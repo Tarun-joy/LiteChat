@@ -48,7 +48,7 @@ installation on the same Mac and uses the Pi login for model access.
 
 ### Icons
 
-- The app icon and LiteChat mark use Reply Heel from `Resources/Logo/`.
+- The app icon and LiteChat mark use Daybreak from `Resources/Logo/`.
 - Each model shows the icon of its Pi provider, for example OpenAI or Anthropic.
 - Every model that comes through OpenRouter shows the OpenRouter icon.
 - The icons ship inside the app as SVG files. LiteChat loads no icon from the network.

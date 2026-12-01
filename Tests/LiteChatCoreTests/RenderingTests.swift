@@ -44,7 +44,8 @@ final class RenderingTests: XCTestCase {
         let image = try XCTUnwrap(LiteChatLogo.load(from: directory))
         XCTAssertTrue(image.isTemplate)
         XCTAssertGreaterThan(image.size.width, 0)
-        XCTAssertEqual(image.size.width / image.size.height, 158.0 / 194.0, accuracy: 0.001)
+        // Daybreak glyph: 158 x 113 points in Resources/Logo/glyph.svg.
+        XCTAssertEqual(image.size.width / image.size.height, 158.0 / 113.0, accuracy: 0.001)
     }
 
     @MainActor private func validateIcons(at directory: URL) throws {
