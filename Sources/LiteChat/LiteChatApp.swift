@@ -2,100 +2,163 @@ import AppKit
 import SwiftUI
 import LiteChatCore
 
-@main
-struct LiteChatApp: App {
+@main struct LiteChatApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
-
     var body: some Scene {
-        Window("LiteChat", id: "chat") {
-            ChatWindow(delegate: delegate)
-        }
-        .defaultSize(width: 1200, height: 800)
-        .windowStyle(.hiddenTitleBar)
-        .windowResizability(.contentMinSize)
+        Window("LiteChat", id: "chat") { ChatWindow(delegate: delegate) }
+            .defaultSize(width: 1200, height: 800).windowStyle(.hiddenTitleBar).windowResizability(.contentMinSize)
+            .commands {
+                CommandGroup(after: .newItem) {
+                    Button("Open in New Window") { delegate.openCurrentInNewWindow() }
+                        .disabled((try? delegate.mainSession.get())?.chat.currentChat == nil)
+                }
+            }
         Settings {
             SettingsView(settings: delegate.settings, hotKeyError: delegate.hotKeyError)
                 .onChange(of: delegate.settings.hotKeyModifier) { delegate.updateHotKey() }
                 .onChange(of: delegate.settings.hotKeyKey) { delegate.updateHotKey() }
-        }
+        }.defaultSize(width: 520, height: 440).windowResizability(.contentMinSize)
     }
 }
 
-@MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+@MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
     private let dataDirectory = URL.applicationSupportDirectory.appending(path: "LiteChat", directoryHint: .isDirectory)
+    private let registry = WindowRegistry()
+    private let persistence = PopOutPersistence()
+    private var popOuts: [UUID: PopOutController] = [:]
+    private var opening: Set<UUID> = []
+    private var terminating = false
     lazy var historyStore = Result { try HistoryStore(url: dataDirectory.appending(path: "index.sqlite")) }
-    lazy var mainSession = historyStore.map { store in
-        WindowSession(configuration: EngineConfiguration(
-            sessionDirectory: dataDirectory.appending(path: "sessions", directoryHint: .isDirectory),
-            logFile: URL.libraryDirectory.appending(path: "Logs/LiteChat/litechat.log")
-        ), store: store)
-    }
+    lazy var mainSession = historyStore.map { makeSession(store: $0) }
     let settings = ChatSettings()
     let icons = ProviderIcons.directory()
     @Observable @MainActor final class HotKeyStatus { var error: String? }
     let hotKeyStatus = HotKeyStatus()
     var hotKeyError: String? { hotKeyStatus.error }
-    private lazy var hotKey = GlobalHotKey { [weak self] in self?.showChat() }
-
+    private lazy var hotKey = GlobalHotKey { [weak self] in self?.toggleQuickBar() }
+    private lazy var quickBar = QuickBarController(settings: settings, icons: icons) { [weak self] request in
+        await self?.handOff(request) ?? false
+    }
+    private var lastModels: [ChatModel] = []
+    private func makeSession(store: HistoryStore) -> WindowSession {
+        WindowSession(configuration: .init(sessionDirectory: dataDirectory.appending(path: "sessions"), logFile: URL.libraryDirectory.appending(path: "Logs/LiteChat/litechat.log")), store: store, registry: registry)
+    }
+    func cacheModels(_ models: [ChatModel]) { if !models.isEmpty { lastModels = models } }
     func applicationDidFinishLaunching(_ notification: Notification) {
         (try? mainSession.get())?.engine.logIconDirectory(icons)
         updateHotKey()
+        let saved = persistence.load()
+        Task { for placement in saved {
+            if let row = try? historyStore.get().chat(placement.chatID) { await openPopOut(row, placement: placement) }
+        } }
     }
     func updateHotKey() {
         hotKeyStatus.error = hotKey.register(modifier: settings.hotKeyModifier, key: settings.hotKeyKey)
         (try? mainSession.get())?.engine.logHotKeyRegistration(succeeded: hotKeyStatus.error == nil)
     }
     var reopenWindow: (() -> Void)?
-    func showChat() {
-        NSApp.activate(ignoringOtherApps: true)
-        reopenWindow?()
+    func showChat() { NSApp.activate(ignoringOtherApps: true); reopenWindow?() }
+    func openHistory(_ row: HistoryChat) {
+        if let existing = popOuts[row.id] { existing.show(); return }
+        guard !opening.contains(row.id), let main = try? mainSession.get() else { return }
+        Task { await main.chat.openChat(row) }
     }
-
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
-
-    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+    func openCurrentInNewWindow() {
+        if let existing = popOuts.values.first(where: { $0.window.isKeyWindow }) { existing.show(); return }
+        if let main = try? mainSession.get(), let row = main.chat.currentChat { Task { await openPopOut(row) } }
+    }
+    func openPopOut(_ row: HistoryChat, placement: PopOutPlacement? = nil) async {
+        if let existing = popOuts[row.id] { existing.show(); return }
+        guard opening.insert(row.id).inserted else { return }
+        defer { opening.remove(row.id) }
+        guard let store = try? historyStore.get(), let main = try? mainSession.get() else { return }
+        var draft = "", attachments: [ChatAttachment] = []
+        if registry.owner(of: row.id) == main.id {
+            guard main.chat.canChange else { main.chat.notice = "Wait for the current answer to finish before moving this chat."; return }
+            draft = main.chat.draft; attachments = main.chat.attachments
+            await main.chat.newChat()
+            guard registry.owner(of: row.id) == nil else { return }
+        }
+        guard let latest = try? store.chat(row.id) else { return }
+        let session = makeSession(store: store)
+        guard registry.claim(row.id, by: session.id) else { return }
+        let controller = PopOutController(session: session, chat: latest, placement: placement, settings: settings, icons: icons,
+            changed: { [weak self] in self?.savePlacements() }, closed: { [weak self] in self?.popOutClosed(row.id) }, historyChanged: { [weak self] in self?.refreshHistory() }, models: { [weak self] in self?.cacheModels($0) })
+        popOuts[row.id] = controller
+        controller.show(); savePlacements()
+        if !draft.isEmpty || !attachments.isEmpty {
+            // Wait for the pop-out to restore the session before restoring its unsent draft.
+            for _ in 0..<300 {
+                guard popOuts[row.id] != nil else { return }
+                if session.chat.canChange && session.chat.currentChat?.id == row.id {
+                    session.chat.draft = draft; attachments.forEach(session.chat.addAttachment); break
+                }
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+        }
+    }
+    private func savePlacements() { if !terminating { persistence.save(popOuts.values.map(\.placement)) } }
+    private func popOutClosed(_ id: UUID) {
+        popOuts.removeValue(forKey: id); savePlacements(); refreshHistory()
+    }
+    func refreshHistory() {
+        (try? mainSession.get())?.chat.refreshHistory()
+        for controller in popOuts.values { controller.session.chat.refreshHistory() }
+    }
+    private func toggleQuickBar() {
+        quickBar.draft.models = lastModels
+        if let store = try? historyStore.get() { quickBar.draft.recents = (try? store.fiveMostRecentChats()) ?? [] }
+        if !lastModels.contains(where: { $0.id == quickBar.draft.modelID }) {
+            quickBar.draft.modelID = lastModels.first(where: { $0.id == UserDefaults.standard.string(forKey: "defaultModel") })?.id ?? lastModels.first?.id
+        }
+        if let id = quickBar.draft.targetID, !quickBar.draft.recents.contains(where: { $0.id == id }) { quickBar.draft.targetID = nil }
+        quickBar.toggle()
+    }
+    private func handOff(_ request: QuickChatRequest) async -> Bool {
+        guard let main = try? mainSession.get(), main.chat.draft.isEmpty, main.chat.attachments.isEmpty, !main.chat.isRunning else { return false }
+        if let id = request.targetID, let pop = popOuts[id] {
+            guard pop.session.chat.canChange, pop.session.chat.draft.isEmpty, pop.session.chat.attachments.isEmpty else { pop.show(); return false }
+            pop.window.close()
+        }
         showChat()
-        return true
+        // The SwiftUI main window owns starting the engine on appearance.
+        for _ in 0..<300 {
+            if main.chat.canChange { return await main.chat.handOff(request) }
+            if main.chat.isRunning { main.chat.notice = "Wait for the current answer before sending from the quick bar."; return false }
+            if case .failed = main.engine.state { return false }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        return false
     }
-
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool { showChat(); return true }
     func applicationWillTerminate(_ notification: Notification) {
-        hotKey.unregister()
+        savePlacements(); terminating = true; hotKey.unregister(); quickBar.hide()
         (try? mainSession.get())?.close()
+        for controller in popOuts.values { controller.session.close() }
     }
 }
 
 private struct ChatWindow: View {
     let delegate: AppDelegate
     @Environment(\.openWindow) private var openWindow
-
     var body: some View {
         Group {
             switch delegate.mainSession {
             case .success(let session):
-                ChatView(chat: session.chat, icons: delegate.icons)
-                    .onChange(of: delegate.settings.systemPrompt) { Task { await session.chat.applySystemPromptIfIdle() } }
-                    .onChange(of: delegate.settings.answerFormat) { Task { await session.chat.applySystemPromptIfIdle() } }
-                    .onChange(of: delegate.settings.customAnswerPrompt) { Task { await session.chat.applySystemPromptIfIdle() } }
-                    .onChange(of: session.chat.canChange) { if session.chat.canChange { Task { await session.chat.applySystemPromptIfIdle() } } }
-                    .task { await session.start() }
+                ChatView(chat: session.chat, icons: delegate.icons, popOut: { row in Task { await delegate.openPopOut(row) } }, openHistory: delegate.openHistory)
+                    .applyPromptSettings(delegate.settings, chat: session.chat)
+                    .task { await session.start(); delegate.cacheModels(session.chat.models) }
+                    .onChange(of: session.chat.models) { delegate.cacheModels(session.chat.models) }
+                    .onChange(of: session.chat.history) { delegate.refreshHistory() }
                     .onDisappear { session.close() }
                     .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { notification in
-                        if let window = notification.object as? NSWindow, window.title == "LiteChat" {
-                            session.close()
-                        }
+                        if let window = notification.object as? NSWindow, window.title == "LiteChat" { session.close() }
                     }
-            case .failure(let error):
-                Text(error.localizedDescription).foregroundStyle(.red).padding()
+                    .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in session.chat.refreshHistory() }
+            case .failure(let error): Text(error.localizedDescription).foregroundStyle(.red).padding()
             }
-        }
-        .frame(minWidth: 480, minHeight: 400)
-        .preferredColorScheme(delegate.settings.colorScheme)
-        .environment(\.chatAccent, delegate.settings.tint)
-        .environment(\.treeAnswerStyle, TreeAnswerStyle(colourEnabled: delegate.settings.colourTreeAnswers,
-                                                        preset: TreeColourRules.resolve(delegate.settings.colourPreset)))
-        .onAppear {
-            delegate.reopenWindow = { [openWindow] in openWindow(id: "chat") }
-        }
+        }.frame(minWidth: 480, minHeight: 400).chatSettingsAppearance(delegate.settings)
+            .onAppear { delegate.reopenWindow = { [openWindow] in openWindow(id: "chat") } }
     }
 }

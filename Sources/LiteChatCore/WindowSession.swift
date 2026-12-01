@@ -5,10 +5,11 @@ import Foundation
     public let engine: EngineClient
     public let chat: ChatViewModel
 
-    public init(configuration: EngineConfiguration, store: HistoryStore, defaults: UserDefaults = .standard) {
+    public var id: UUID { chat.windowID }
+    public init(configuration: EngineConfiguration, store: HistoryStore, defaults: UserDefaults = .standard, registry: WindowRegistry = WindowRegistry()) {
         let engine = EngineClient(configuration: configuration)
         self.engine = engine
-        self.chat = ChatViewModel(engine: engine, store: store, defaults: defaults)
+        self.chat = ChatViewModel(engine: engine, store: store, defaults: defaults, registry: registry)
     }
 
     public func start() async { await chat.start() }

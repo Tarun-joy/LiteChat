@@ -42,7 +42,12 @@ public final class ChatViewModel {
     @ObservationIgnored private var promptAccepted = false
     @ObservationIgnored private var completedAnswer: String?
 
-    public init(engine: EngineClient, store: HistoryStore, defaults: UserDefaults = .standard) {
+    public let windowID: UUID
+    @ObservationIgnored private let registry: WindowRegistry
+
+    public init(engine: EngineClient, store: HistoryStore, defaults: UserDefaults = .standard, registry: WindowRegistry = WindowRegistry(), windowID: UUID = UUID()) {
+        self.windowID = windowID
+        self.registry = registry
         self.engine = engine
         self.store = store
         self.defaults = defaults
@@ -132,6 +137,7 @@ public final class ChatViewModel {
         thinkingLevels = []
         streamingText = ""
         messages = []
+        registry.releaseAll(by: windowID)
         currentChat = nil
         attachments = []
         draft = ""
@@ -166,20 +172,28 @@ public final class ChatViewModel {
         do {
             try await switchCommand("new_session", fields: [:])
             guard lifetime == token else { return }
+            registry.releaseAll(by: windowID)
             currentChat = nil; messages = []; draft = ""; attachments = []
             try await applyDefault(lifetime: token)
         } catch { if lifetime == token { addError(error.localizedDescription) } }
     }
 
-    public func openChat(_ chat: HistoryChat) async {
-        guard canChange, chat.id != currentChat?.id else { return }
+    public func openChat(_ requested: HistoryChat) async {
+        guard canChange, requested.id != currentChat?.id else { return }
+        guard registry.claim(requested.id, by: windowID) else { notice = "This chat is open in another window."; return }
         let token = lifetime
         isChangingModel = true
-        defer { if lifetime == token { isChangingModel = false } }
+        defer {
+            if lifetime == token {
+                isChangingModel = false
+                if currentChat?.id != requested.id { registry.release(requested.id, by: windowID) }
+            }
+        }
         do {
-            guard isPrivatePath(chat.sessionPath) else { throw EngineError.invalidResponse }
+            guard let chat = try store.chat(requested.id), isPrivatePath(chat.sessionPath) else { throw EngineError.invalidResponse }
             try await switchCommand("switch_session", fields: ["sessionPath": .string(chat.sessionPath)])
             guard lifetime == token else { return }
+            if let previous = currentChat { registry.release(previous.id, by: windowID) }
             currentChat = chat; messages = []; draft = ""; attachments = []; selectedModel = nil
             do {
                 guard let model = models.first(where: { $0.provider == chat.provider && $0.modelID == chat.modelID }) else { throw EngineError.commandFailed("The saved model is no longer available. Choose another model.") }
@@ -202,6 +216,7 @@ public final class ChatViewModel {
 
     public func deleteChat(_ chat: HistoryChat) async {
         guard canChange else { return }
+        if let owner = registry.owner(of: chat.id), owner != windowID { notice = "Close the other chat window before deleting this chat."; return }
         if currentChat?.id == chat.id {
             await newChat()
             guard currentChat == nil else { return }
@@ -227,6 +242,30 @@ public final class ChatViewModel {
         do { addAttachment(try ChatAttachment.file(url)) } catch { notice = error.localizedDescription }
     }
     public func removeAttachment(_ id: UUID) { attachments.removeAll { $0.id == id } }
+
+    /// Called by the quick bar after the main window is available. Never overwrite an unsent main draft.
+    public func handOff(_ request: QuickChatRequest) async -> Bool {
+        guard request.hasContent, canChange, draft.isEmpty, attachments.isEmpty else { return false }
+        if let id = request.targetID {
+            guard let target = try? store.chat(id), registry.owner(of: id) == nil || registry.owner(of: id) == windowID else { return false }
+            await openChat(target)
+            guard currentChat?.id == id else { return false }
+        } else {
+            await newChat()
+            guard currentChat == nil else { return false }
+        }
+        if let modelID = request.modelID {
+            guard let model = models.first(where: { $0.id == modelID }) else { return false }
+            await selectModel(model)
+            guard selectedModel?.id == modelID else { return false }
+        }
+        guard canChange, selectedModel != nil, selectedModel?.supportsImages == true || !request.attachments.contains(where: { $0.image != nil }) else { return false }
+        draft = request.draft
+        attachments = request.attachments
+        guard canSend else { return false }
+        await send()
+        return true
+    }
 
     public func send() async {
         guard canSend else { return }
@@ -382,6 +421,7 @@ public final class ChatViewModel {
             texts.append(completedAnswer)
         }
         try store.save(chat, messageTexts: texts)
+        registry.claim(chat.id, by: windowID)
         currentChat = chat
         refreshHistory()
     }

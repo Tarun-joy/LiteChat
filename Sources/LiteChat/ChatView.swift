@@ -47,16 +47,29 @@ struct ChatView: View {
     @Bindable var chat: ChatViewModel
     let icons: URL?
     var popOut: ((HistoryChat) -> Void)? = nil
+    var openHistory: ((HistoryChat) -> Void)? = nil
 
     var body: some View {
         MainChatLayout(title: chat.currentChat?.title, copyLink: chat.currentChat.map { row in { copyToPasteboard(row.sessionPath) } }) { toggle in
             HistorySidebar(sections: chat.historySections, selectedID: chat.currentChat?.id, search: $chat.search,
                            canChange: chat.canChange, newChat: { Task { await chat.newChat() } },
-                           openChat: { row in Task { await chat.openChat(row) } },
+                           openChat: { row in if let openHistory { openHistory(row) } else { Task { await chat.openChat(row) } } },
                            pin: { chat.setPinned($0, pinned: !$0.pinned) },
                            colour: { chat.setColour($0, colour: $1) }, delete: { row in Task { await chat.deleteChat(row) } },
                            popOut: popOut, toggleSidebar: toggle)
         } conversation: {
+            ChatConversation(chat: chat, icons: icons)
+        }
+        .alert("LiteChat", isPresented: Binding(get: { chat.notice != nil }, set: { if !$0 { chat.notice = nil } })) {
+            Button("OK") { chat.notice = nil }
+        } message: { Text(chat.notice ?? "") }
+    }
+}
+
+struct ChatConversation: View {
+    @Bindable var chat: ChatViewModel
+    let icons: URL?
+    var body: some View {
             ConversationView(messages: chat.messages, running: chat.isRunning, streaming: chat.streamingText,
                              canChange: chat.canChange, greeting: ChatGreeting.text(hour: Calendar.current.component(.hour, from: Date())),
                              startupError: PresentationError.from(chat.engine.state), starting: chat.engine.state == .starting,
@@ -76,9 +89,5 @@ struct ChatView: View {
                              selectModel: { model in Task { await chat.selectModel(model) } },
                              selectThinking: { level in Task { await chat.selectThinking(level) } })
             }
-        }
-        .alert("LiteChat", isPresented: Binding(get: { chat.notice != nil }, set: { if !$0 { chat.notice = nil } })) {
-            Button("OK") { chat.notice = nil }
-        } message: { Text(chat.notice ?? "") }
     }
 }

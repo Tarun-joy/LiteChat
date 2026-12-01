@@ -100,7 +100,7 @@ struct ComposerView: View {
     }
 }
 
-private struct DroppedImage: Transferable {
+struct DroppedImage: Transferable {
     let data: Data
     static var transferRepresentation: some TransferRepresentation {
         DataRepresentation(importedContentType: .image) { DroppedImage(data: $0) }
@@ -156,7 +156,7 @@ struct ModelPicker: View {
 }
 
 /// NSTextView supplies native multiline editing, IME, and pasteboard handling; Return alone is a send action.
-private struct MessageInput: NSViewRepresentable {
+struct MessageInput: NSViewRepresentable {
     @Binding var text: String
     let textColour: NSColor
     let send: () -> Void

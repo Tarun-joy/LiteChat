@@ -120,7 +120,7 @@ rebuild, and automatic updates.
 
 ## Version 1.1 build
 
-Status: approved on 2026-11-30 (CST). Sources: `REQUIREMENTS.md` (version 1.1 sections),
+Status: 1.1 implemented on 2026-11-30 (CST); manual interactive and second-Mac checks remain. Sources: `REQUIREMENTS.md` (version 1.1 sections),
 `DESIGN.md`, and the frame exports in `docs/design/` (Figma file
 `iQ7ZgUi8o619Y8LfTqtXqB`, page "LiteChat 1.1").
 
@@ -145,3 +145,5 @@ Status: approved on 2026-11-30 (CST). Sources: `REQUIREMENTS.md` (version 1.1 se
 | B | Main window redesign: sidebar, header, greeting, composer, model and thinking under the composer, bubbles, Markdown answers, hover actions, inline edit, running and error states, light and dark tokens, resizing and sidebar auto-hide. | Tests for view models; app starts; rendered snapshots compared with `docs/design/`. |
 | C | Tree answers: parser, block card, hidden `Answer` root, continuous connectors, nested blocks, even rhythm, colour presets. | Parser and colour tests ported from the Pi extension fixtures; snapshot of frame 13 content. |
 | D | Pop-out windows, quick bar, Settings tabs, README and DMG. | Live test with two windows answering; quick bar hand-off test; DMG start check. |
+
+Implementation differences: native NSWindow hosts pop-outs and NSPanel hosts the quick bar. A central reservation registry prevents multiple windows from opening one chat. The quick bar retains its draft if the main window is busy, has an unsent draft, or cannot accept the target. Tree lines scroll horizontally. MarkdownUI 2.4.1 and its dependencies have no runtime resource bundles. SwiftUI snapshots use ImageRenderer for measurement and an offscreen NSHostingView to capture native controls.

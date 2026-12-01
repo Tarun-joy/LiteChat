@@ -86,6 +86,36 @@ final class SnapshotTests: XCTestCase {
         }
     }
 
+    @MainActor func testWindowSnapshots() throws {
+        guard ProcessInfo.processInfo.environment["LITECHAT_SNAPSHOTS"] == "1" else { throw XCTSkip("Set LITECHAT_SNAPSHOTS=1") }
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let directory = root.appending(path: "dist/snapshots")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let icons = root.appending(path: "Resources/Icons")
+        let model = try XCTUnwrap(ChatModel(.object(["provider": .string("openai-codex"), "id": .string("luna"), "name": .string("GPT-5.6 Luna"), "reasoning": .bool(true)])))
+        let row = HistoryChat(title: "HEIF to JPG conversion", sessionPath: "/example", provider: model.provider, modelID: model.modelID, colour: .yellow)
+        let draft = QuickBarDraft(); draft.models = [model]; draft.modelID = model.id; draft.recents = [row]
+        for scheme in [ColorScheme.dark, .light] {
+            try render(QuickBarView(draft: draft, icons: icons, send: {}, pickFiles: {}).environment(\.colorScheme, scheme).frame(width: 760), to: directory.appending(path: "quick-\(scheme == .dark ? "dark" : "light").png"))
+        }
+        let messages = [ChatMessage(role: .user, text: row.title), ChatMessage(role: .assistant, text: "## Convert a photo without losing the original\n\nOpen the HEIF image in Preview. Choose File → Export and select JPEG to save a copy beside the original.\n\n```sh\nsips -s format jpeg harbour.heic --out harbour.jpg\n```" )]
+        for (width, height) in [(520.0, 640.0), (380.0, 420.0)] {
+            let view = PopOutLayout(row: row, floating: .constant(true)) {
+                ConversationView(messages: messages, running: false, streaming: "", canChange: true, greeting: "Good evening", startupError: nil, starting: false, edit: { _, _ in }, regenerate: {}) {
+                    ComposerView(draft: .constant(""), attachments: [], model: model, models: [model], thinking: "high", thinkingLevels: ["off", "high"], running: false, stopping: false, canSend: true, canChange: true, icons: icons, send: {}, stop: {}, attachFile: { _ in }, addImage: { _ in }, removeAttachment: { _ in }, selectModel: { _ in }, selectThinking: { _ in })
+                }
+            }.environment(\.colorScheme, .dark).frame(width: width, height: height)
+            try render(view, to: directory.appending(path: "popout-\(Int(width)).png"))
+        }
+        let suite = "LiteChatSnapshotSettings.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite)); defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = ChatSettings(defaults: defaults); settings.theme = .dark
+        // Native tab chrome cannot be rendered by ImageRenderer; render the actual tab contents.
+        try render(GeneralSettings(settings: settings).environment(\.colorScheme, .dark).frame(width: 520, height: 372), to: directory.appending(path: "settings-0.png"))
+        try render(AppearanceSettings(settings: settings).environment(\.colorScheme, .dark).frame(width: 520, height: 372), to: directory.appending(path: "settings-1.png"))
+        try render(ShortcutSettings(settings: settings, hotKeyError: nil).environment(\.colorScheme, .dark).frame(width: 520, height: 372), to: directory.appending(path: "settings-2.png"))
+    }
+
     @MainActor private func render<V: View>(_ view: V, to url: URL) throws {
         // ImageRenderer omits AppKit-backed controls and native scroll views on macOS.
         // Measure with it, then capture the same SwiftUI view in an offscreen host.

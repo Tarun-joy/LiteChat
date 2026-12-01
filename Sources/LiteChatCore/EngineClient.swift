@@ -47,6 +47,11 @@ public final class EngineClient {
 
     public func logIconDirectory(_ url: URL?) {
         log.write("Icon directory: \(url?.absoluteString ?? "missing")")
+        if let url {
+            let specs = ["openai-codex", "anthropic", "openrouter", "deepseek", "kimi-coding"].compactMap(ModelCatalog.icon(for:))
+            let loaded = specs.filter { ProviderIcons.load(filename: $0.filename, from: url, template: $0.isTemplate) != nil }.count
+            log.write("Provider icon load check: \(loaded)/\(specs.count)")
+        }
     }
 
     public func logHotKeyRegistration(succeeded: Bool) {
