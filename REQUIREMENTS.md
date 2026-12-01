@@ -116,6 +116,10 @@ The look and feel follow the Claude macOS app. The design brief is `DESIGN.md`.
 - A change applies when no answer is running, like a system prompt change.
 - Tree answers (lines with `├─`, `│`, `└─`) show in a fixed-width font with exact
   spacing. Fenced code inside a tree leaf still shows as a code block with `Copy`.
+- Tree connectors look unbroken: every vertical line runs without gaps from its parent
+  to its last child, also beside a nested code block, and every horizontal stub meets
+  it. LiteChat draws the connectors as lines from the parsed tree, not as font glyphs,
+  so line height cannot break them. `Copy` still copies the original text.
 - Optional colour for tree answers, like the Pi terminal renderer
   (`~/.pi/agent/extensions/ui-tree-response-style`): heading labels coloured by kind,
   and the semantic tags `[I]`, `[P]`, `[M]`, `[S]`, `[O]` and `[!]` coloured in visual

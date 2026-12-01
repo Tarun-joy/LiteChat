@@ -103,6 +103,11 @@ Dark mode first. Light mode uses matching light greys.
 
 - A tree answer shows in SF Mono 13 with exact spacing. Connectors (`├─`, `│`, `└─`)
   are in `secondary`.
+- Connectors must look unbroken. Each vertical line runs without gaps from its parent
+  branch down to its last child (`└─`), through line spacing and through any code block
+  nested under a leaf. Each horizontal stub meets its vertical line exactly. Draw the
+  connectors as continuous 1 pt lines, not as separate text glyphs with gaps between
+  lines.
 - With colour on, heading labels (the root line and labels that have children) use the
   preset colour for their kind. Leaves stay in `text`.
 - Semantic preset colours (dark mode): root `#38BDF8`, success `#22C55E`, action
