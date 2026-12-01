@@ -1,6 +1,7 @@
 # LiteChat requirements
 
-Status: requirements complete. The build follows `PLAN.md`. Last updated 2026-11-30 (CST).
+Status: version 1 built. Redesign (version 1.1) decided on 2026-11-30 (CST); see
+"Redesign" below and `DESIGN.md`.
 
 LiteChat is a small native macOS chat app. It talks to models through the Pi
 installation on the same Mac and uses the Pi login for model access.
@@ -74,6 +75,42 @@ installation on the same Mac and uses the Pi login for model access.
 - The history shows only chats that started in LiteChat.
 - Full-text search across message text, with SQLite FTS5.
 - History stays on each Mac. No sync.
+
+### Redesign (version 1.1)
+
+The look and feel follow the Claude macOS app. The design brief is `DESIGN.md`.
+
+- Standard SwiftUI controls, arranged and styled to match the Claude look. No
+  custom-drawn controls.
+- Sidebar: "New" and "Search" rows at the top, a "Pinned" section, and a "Recents"
+  section with plain chat titles. Each row has a "..." menu on hover.
+- Pinned chats: a chat can be pinned and unpinned.
+- Header: the chat title on the left, and "Copy link" on the right.
+- Empty chat: a short time-based greeting with the LiteChat mark, and the composer in
+  the centre. The composer moves to the bottom after the first message.
+- Composer: a rounded card. Return sends, Shift+Return makes a new line. A "+" button
+  adds attachments.
+- Model and thinking level: small menus under the right edge of the composer, with the
+  provider icon.
+- Messages: user messages in right-aligned bubbles. Answers as plain text with no
+  bubble and no role labels.
+- Answers render full Markdown (headings, lists, quotes, tables, code) through a
+  Markdown package. This replaces the earlier "no third-party packages" rule for this
+  one dependency.
+- Typography and colour: SF Pro for all text, a serif only for the greeting,
+  Claude-like dark greys with a warm accent, and matching light greys in light mode.
+
+### Pop-out chat windows (version 1.1)
+
+- "Open in New Window" in the chat's "..." menu and in the File menu opens that chat in
+  its own window.
+- A pop-out window is a full chat: conversation and composer, with no sidebar.
+- Each chat window has its own `pi` process (about 150 MB each), so several windows can
+  answer at the same time. A window's `pi` stops when that window closes.
+- A chat is open in at most one window at a time.
+- Option per window: float on top of other apps.
+- Colour tag per chat, shown as a strip in the history list and on the pop-out window.
+- Pop-out windows reopen where they were when LiteChat starts again.
 
 ### Speed and resources
 
