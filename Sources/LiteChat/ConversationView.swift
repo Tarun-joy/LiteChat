@@ -68,7 +68,7 @@ private struct ConversationTranscript: View {
                                    edit: { edit(message, $0) }, regenerate: regenerate)
                     }
                     if running {
-                        if streaming.isEmpty { Text("Thinking…").foregroundStyle(colours.secondary) }
+                        if streaming.isEmpty { ShimmerText(text: "Thinking…") }
                         else { AnswerView(answer: streaming) }
                     }
                     Color.clear.frame(height: 1).id("bottom")
@@ -138,6 +138,35 @@ func transcriptIsAwayFromBottom(_ geometry: ScrollGeometry) -> Bool {
 
 extension EnvironmentValues {
     @Entry var showMessageActions = false
+}
+
+/// Secondary text with a soft highlight sweeping left to right; static when Reduce Motion is on.
+private struct ShimmerText: View {
+    let text: String
+    @Environment(\.chatColours) private var colours
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var sweeping = false
+
+    var body: some View {
+        Text(text)
+            .foregroundStyle(colours.secondary)
+            .overlay {
+                if !reduceMotion {
+                    GeometryReader { geometry in
+                        let band = geometry.size.width * 0.6
+                        LinearGradient(colors: [.clear, colours.text, .clear], startPoint: .leading, endPoint: .trailing)
+                            .frame(width: band)
+                            .offset(x: sweeping ? geometry.size.width : -band)
+                    }
+                    .mask(Text(text))
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                }
+            }
+            .onAppear {
+                withAnimation(.linear(duration: 1.4).repeatForever(autoreverses: false)) { sweeping = true }
+            }
+    }
 }
 
 private struct MessageRow: View {

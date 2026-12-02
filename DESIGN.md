@@ -144,7 +144,8 @@ Text and secondary text meet WCAG AA (4.5:1) on window and surface in all palett
 - Copy buttons (code and tree): `Copied` with a `checkmark`
   icon for about 1.5 seconds, then the original label and icon. Answer Copy and both header link buttons use the same feedback but show only the icon, never text.
 - Running state: the send button becomes a stop button. `Thinking…` in `secondary`
-  before the first text.
+  before the first text, with a soft `text`-colour highlight sweeping left to right every
+  1.4 s (static when Reduce Motion is on).
 - Pop-out window title bar: a small colour dot (8 pt) before the chat title, and a pin
   toggle with help text `Float on Top`, with the icon-only Copy Link immediately left of the pin, all in the native traffic-light title bar row.
   Plain title and pin, with no glass capsule or bubble; the main title is plain too.
