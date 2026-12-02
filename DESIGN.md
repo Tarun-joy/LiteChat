@@ -138,8 +138,9 @@ Text and secondary text meet WCAG AA (4.5:1) on window and surface in all palett
 - Pop-out window title bar: a small colour dot (8 pt) before the chat title, and a pin
   toggle with help text `Float on Top`, with the icon-only Copy Link immediately left of the pin, all in the native traffic-light title bar row.
   Plain title and pin, with no glass capsule or bubble; the main title is plain too.
-  No colour strip, tinted bar or second header row. Like the main window, the pop-out
-  uses a native unified SwiftUI toolbar, with the system scroll-edge effect on macOS 26
+  No colour strip, tinted bar or second header row. The pop-out uses a native
+  compact unified SwiftUI toolbar (`.unifiedCompact`, shorter than the main window's) on an
+  opaque titlebar, with the system scroll-edge effect on macOS 26
   and later to keep scrolling transcript text from showing underneath the header controls.
   A chat with colour `None` shows no dot.
 - Errors:

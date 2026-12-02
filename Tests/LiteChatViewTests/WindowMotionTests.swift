@@ -40,7 +40,7 @@ final class WindowMotionTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(250))
         let toolbar = try XCTUnwrap(controller.window.toolbar)
         XCTAssertEqual(controller.window.title, row.title)
-        XCTAssertEqual(controller.window.toolbarStyle, .unified)
+        XCTAssertEqual(controller.window.toolbarStyle, .unifiedCompact)
         XCTAssertEqual(controller.window.titlebarSeparatorStyle, .none)
         XCTAssertTrue(controller.window.titlebarAccessoryViewControllers.isEmpty)
         let title = try XCTUnwrap(toolbar.items.first { $0.toolTip == "Rename" }?.view)

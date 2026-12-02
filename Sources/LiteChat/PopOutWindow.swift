@@ -74,9 +74,10 @@ struct PopOutTitle: View {
         self.changed = changed; self.closed = closed; self.historyChanged = historyChanged
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 640), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
         super.init()
-        window.title = chat.title; window.titleVisibility = .hidden; window.titlebarAppearsTransparent = true
+        // Keep the titlebar non-transparent, matching the main window; a transparent titlebar drops the native scroll edge effect.
+        window.title = chat.title; window.titleVisibility = .hidden
         window.titlebarSeparatorStyle = .none
-        window.toolbarStyle = .unified
+        window.toolbarStyle = .unifiedCompact
         window.isMovableByWindowBackground = true; window.isReleasedWhenClosed = false
         window.level = floating ? .floating : .normal
         // Bridge the SwiftUI toolbar into the window so AppKit supplies the native scroll edge.
