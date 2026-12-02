@@ -121,6 +121,11 @@ Text and secondary text meet WCAG AA (4.5:1) on window and surface in all palett
   or session change is running. New chats have Tools off; the initial permission
   is `Read only`. When Tools is on, a small secondary-colour SF Symbol `wrench`
   appears to the left of the model menu. The quick bar keeps its attachment action.
+- When the transcript is more than 40 pt from the latest message, show a small native
+  round `chevron.down` button centred just above the composer, with accessibility label
+  and help `Scroll to Latest`. Use Liquid Glass on macOS 26 and later, a bordered circle
+  on macOS 15, and a short fade and scale transition. Clicking scrolls smoothly to the
+  bottom and resumes following a streaming answer; scrolling up pauses following.
 - Under the composer, right side: provider icon, model name, thinking level (for
   example `GPT-5.6 Luna` then `High`). Thinking level is hidden for models without
   reasoning.

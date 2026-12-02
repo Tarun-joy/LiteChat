@@ -66,6 +66,50 @@ final class SnapshotTests: XCTestCase {
         }
     }
 
+    @MainActor func testScrollToLatestSnapshot() throws {
+        guard ProcessInfo.processInfo.environment["LITECHAT_SNAPSHOTS"] == "1" else { throw XCTSkip("Set LITECHAT_SNAPSHOTS=1") }
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let directory = root.appending(path: "dist/snapshots")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let model = try XCTUnwrap(ChatModel(.object(["provider": .string("openai-codex"), "id": .string("luna"), "name": .string("GPT-5.6 Luna")])))
+        let messages = (1...12).flatMap { step in
+            [ChatMessage(role: .user, text: "How do I organise the photos from day \(step)?"),
+             ChatMessage(role: .assistant, text: "Create a dated folder for day \(step), keep the original images, and export smaller copies for sharing. Check the exported files before moving on.")]
+        }
+        func conversation(streaming: String) -> some View {
+            PopOutLayout {
+                ConversationView(messages: messages, running: true, streaming: streaming, canChange: false, greeting: "Good evening", startupError: nil, starting: false, edit: { _, _ in }, regenerate: {}) {
+                    ComposerView(draft: .constant(""), attachments: [], model: model, models: [model], thinking: "high", thinkingLevels: ["off", "high"], running: true, stopping: false, canSend: false, canChange: false, icons: root.appending(path: "Resources/Icons"), send: {}, stop: {}, attachFile: { _ in }, addImage: { _ in }, removeAttachment: { _ in }, selectModel: { _ in }, selectThinking: { _ in })
+                }
+            }.environment(\.colorScheme, .dark).frame(width: 520, height: 640)
+        }
+        try render(conversation(streaming: "Keep the originals."), to: directory.appending(path: "scroll-to-latest-dark.png"), scheme: .dark) { host in
+            @MainActor func transcript(in view: NSView) -> NSScrollView? {
+                if let scroll = view as? NSScrollView, let document = scroll.documentView,
+                   document.bounds.height > scroll.contentSize.height + 40 { return scroll }
+                return view.subviews.lazy.compactMap { transcript(in: $0) }.first
+            }
+            let scroll = try XCTUnwrap(transcript(in: host))
+            @MainActor func distanceFromBottom() throws -> CGFloat {
+                let document = try XCTUnwrap(scroll.documentView)
+                let visible = scroll.documentVisibleRect
+                return document.isFlipped ? document.bounds.maxY - visible.maxY : visible.minY - document.bounds.minY
+            }
+            XCTAssertLessThanOrEqual(try distanceFromBottom(), 40)
+            let expanding = "Keep the originals. " + String(repeating: "Export a JPEG copy for sharing. ", count: 10)
+            host.rootView = conversation(streaming: expanding)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.25))
+            XCTAssertLessThanOrEqual(try distanceFromBottom(), 40, "Streaming should follow at the bottom")
+            let event = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: 350, wheel2: 0, wheel3: 0))
+            scroll.scrollWheel(with: try XCTUnwrap(NSEvent(cgEvent: event)))
+            RunLoop.main.run(until: Date().addingTimeInterval(0.15))
+            XCTAssertGreaterThan(try distanceFromBottom(), 40)
+            host.rootView = conversation(streaming: expanding + String(repeating: "Check the exported files. ", count: 10))
+            RunLoop.main.run(until: Date().addingTimeInterval(0.25))
+            XCTAssertGreaterThan(try distanceFromBottom(), 40, "Streaming should not jump down after scrolling up")
+        }
+    }
+
     @MainActor func testToolsSnapshots() throws {
         guard ProcessInfo.processInfo.environment["LITECHAT_SNAPSHOTS"] == "1" else { throw XCTSkip("Set LITECHAT_SNAPSHOTS=1") }
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -173,7 +217,7 @@ final class SnapshotTests: XCTestCase {
         try render(ShortcutSettings(settings: settings, hotKeyError: nil).environment(\.colorScheme, .dark).frame(width: 520, height: 372), to: directory.appending(path: "settings-2.png"))
     }
 
-    @MainActor private func render<V: View>(_ view: V, to url: URL, scheme: ColorScheme? = nil) throws {
+    @MainActor private func render<V: View>(_ view: V, to url: URL, scheme: ColorScheme? = nil, afterLayout: ((NSHostingView<V>) throws -> Void)? = nil) throws {
         // ImageRenderer omits AppKit-backed controls and native scroll views on macOS.
         // Measure with it, then capture the same SwiftUI view in an offscreen host.
         let renderer = ImageRenderer(content: view)
@@ -188,6 +232,11 @@ final class SnapshotTests: XCTestCase {
         window.displayIfNeeded()
         RunLoop.main.run(until: Date().addingTimeInterval(0.12))
         hosting.layoutSubtreeIfNeeded()
+        if let afterLayout {
+            try afterLayout(hosting)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.35))
+            hosting.layoutSubtreeIfNeeded()
+        }
         let bitmap = try XCTUnwrap(hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds))
         hosting.cacheDisplay(in: hosting.bounds, to: bitmap)
         try XCTUnwrap(bitmap.representation(using: .png, properties: [:])).write(to: url)

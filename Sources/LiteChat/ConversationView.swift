@@ -38,29 +38,102 @@ struct ConversationView<Composer: View>: View {
                 }.frame(maxWidth: 720).padding(.horizontal, 20).offset(y: -26)
                 Spacer(minLength: 20)
             } else {
-                ScrollViewReader { proxy in
-                    ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 20) {
-                            ForEach(messages) { message in
-                                MessageRow(message: message, canChange: canChange,
-                                           canRegenerate: message.id == messages.last(where: { $0.role == .assistant })?.id,
-                                           edit: { edit(message, $0) }, regenerate: regenerate)
-                            }
-                            if running {
-                                if streaming.isEmpty { Text("Thinking…").foregroundStyle(colours.secondary) }
-                                else { AnswerView(answer: streaming) }
-                            }
-                            Color.clear.frame(height: 1).id("bottom")
-                        }.frame(maxWidth: 720).padding(.horizontal, 20).padding(.top, 20)
-                        .frame(maxWidth: .infinity)
-                    }
-                    .onChange(of: messages.count) { proxy.scrollTo("bottom", anchor: .bottom) }
-                    .onChange(of: streaming) { proxy.scrollTo("bottom", anchor: .bottom) }
-                }
+                ConversationTranscript(messages: messages, running: running, streaming: streaming,
+                                       canChange: canChange, edit: edit, regenerate: regenerate)
                 composer.frame(maxWidth: 720).padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 20)
             }
         }.frame(maxWidth: .infinity, maxHeight: .infinity)
     }
+}
+
+private struct ConversationTranscript: View {
+    let messages: [ChatMessage]
+    let running: Bool
+    let streaming: String
+    let canChange: Bool
+    let edit: (ChatMessage, String) -> Void
+    let regenerate: () -> Void
+    @Environment(\.chatColours) private var colours
+    @State private var awayFromBottom = false
+    @State private var followingLatest = true
+    @State private var userScrolling = false
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 20) {
+                    ForEach(messages) { message in
+                        MessageRow(message: message, canChange: canChange,
+                                   canRegenerate: message.id == messages.last(where: { $0.role == .assistant })?.id,
+                                   edit: { edit(message, $0) }, regenerate: regenerate)
+                    }
+                    if running {
+                        if streaming.isEmpty { Text("Thinking…").foregroundStyle(colours.secondary) }
+                        else { AnswerView(answer: streaming) }
+                    }
+                    Color.clear.frame(height: 1).id("bottom")
+                }.frame(maxWidth: 720).padding(.horizontal, 20).padding(.top, 20)
+                    .frame(maxWidth: .infinity)
+            }
+            .defaultScrollAnchor(.bottom, for: .initialOffset)
+            .onScrollGeometryChange(for: ScrollGeometry.self, of: { $0 }) { old, new in
+                let away = transcriptIsAwayFromBottom(new)
+                awayFromBottom = away
+                // Growth during streaming is not a user decision to stop following.
+                // An upward offset change also catches scrollbar/accessibility scrolling without a gesture phase.
+                let scrolledUp = new.contentOffset.y < old.contentOffset.y
+                    && new.contentSize.height >= old.contentSize.height && new.containerSize == old.containerSize
+                if userScrolling || scrolledUp || !away { followingLatest = !away }
+            }
+            .onScrollPhaseChange { _, phase, context in
+                let wasUserScrolling = userScrolling
+                userScrolling = phase == .tracking || phase == .interacting || phase == .decelerating
+                if wasUserScrolling && !userScrolling {
+                    followingLatest = !transcriptIsAwayFromBottom(context.geometry)
+                }
+            }
+            .onChange(of: messages.count) { followLatest(proxy) }
+            .onChange(of: streaming) { followLatest(proxy) }
+            .overlay(alignment: .bottom) {
+                ZStack {
+                    if awayFromBottom {
+                        scrollToLatestButton {
+                            followingLatest = true
+                            withAnimation(.easeInOut(duration: 0.25)) {
+                                proxy.scrollTo("bottom", anchor: .bottom)
+                            }
+                        }
+                        .padding(.bottom, 6)
+                        .transition(.scale(scale: 0.85).combined(with: .opacity))
+                    }
+                }
+                .animation(.easeInOut(duration: 0.18), value: awayFromBottom)
+            }
+        }
+    }
+
+    private func followLatest(_ proxy: ScrollViewProxy) {
+        if followingLatest && !userScrolling { proxy.scrollTo("bottom", anchor: .bottom) }
+    }
+
+    @ViewBuilder private func scrollToLatestButton(action: @escaping () -> Void) -> some View {
+        let button = Button(action: action) {
+            Image(systemName: "chevron.down").foregroundStyle(colours.text)
+        }
+            .accessibilityLabel("Scroll to Latest")
+            .help("Scroll to Latest")
+            .buttonBorderShape(.circle)
+            .controlSize(.large)
+        if #available(macOS 26, *) {
+            button.buttonStyle(.glass)
+        } else {
+            button.buttonStyle(.bordered)
+        }
+    }
+}
+
+func transcriptIsAwayFromBottom(_ geometry: ScrollGeometry) -> Bool {
+    geometry.contentSize.height + geometry.contentInsets.bottom - geometry.visibleRect.maxY > 40
 }
 
 extension EnvironmentValues {
