@@ -14,33 +14,17 @@ extension ChatSettings {
 
 /// Raster artwork, not a symbol configuration: native menus otherwise tint swatches.
 @MainActor enum AppearanceTile {
-    static func theme(_ theme: ChatTheme) -> NSImage {
-        if theme == .system {
-            return image(background: ThemePalette.resolve(.light, systemDark: false).window,
-                         diagonal: ThemePalette.resolve(.dark, systemDark: true).window)
-        }
-        let palette = ThemePalette.resolve(theme, systemDark: false)
-        return image(background: palette.window, diagonal: palette.accent)
+    static func theme(_ theme: ChatTheme, side: CGFloat = 14) -> NSImage {
+        image(background: ThemePalette.resolve(theme, systemDark: false).window, side: side)
     }
 
-    static func image(background: UInt32, diagonal: UInt32? = nil) -> NSImage {
-        let size = NSSize(width: 14, height: 14)
+    static func image(background: UInt32, side: CGFloat = 14) -> NSImage {
+        let size = NSSize(width: side, height: side)
         let image = NSImage(size: size)
         image.lockFocus()
         let outline = NSBezierPath(roundedRect: NSRect(origin: .zero, size: size), xRadius: 3, yRadius: 3)
         NSColor(ChatColours.rgb(background)).setFill()
         outline.fill()
-        if let diagonal {
-            outline.addClip()
-            NSColor(ChatColours.rgb(diagonal)).setFill()
-            // AppKit's image coordinates start at the bottom-left.
-            let half = NSBezierPath()
-            half.move(to: .zero)
-            half.line(to: NSPoint(x: size.width, y: 0))
-            half.line(to: NSPoint(x: size.width, y: size.height))
-            half.close()
-            half.fill()
-        }
         image.unlockFocus()
         image.isTemplate = false
         return image
@@ -81,26 +65,42 @@ struct AppearanceMenuButton: NSViewRepresentable {
         func menu() -> NSMenu {
             let menu = NSMenu()
             menu.autoenablesItems = false
-            menu.addItem(.sectionHeader(title: "Theme"))
+            let themeItem = NSMenuItem(title: "Theme", action: nil, keyEquivalent: "")
+            themeItem.image = NSImage(systemSymbolName: "circle.lefthalf.filled", accessibilityDescription: nil)
+            let themeMenu = NSMenu(title: "Theme")
+            themeMenu.autoenablesItems = false
+            themeMenu.presentationStyle = .palette
+            themeMenu.selectionMode = .selectOne
             for theme in ChatTheme.allCases {
                 let item = NSMenuItem(title: theme.rawValue, action: #selector(selectTheme(_:)), keyEquivalent: "")
                 item.target = self; item.representedObject = theme.rawValue
-                item.image = AppearanceTile.theme(theme)
+                item.image = AppearanceTile.theme(theme, side: 16)
+                item.toolTip = theme.rawValue
                 item.state = parent.settings.theme == theme ? .on : .off
-                menu.addItem(item)
+                themeMenu.addItem(item)
             }
-            menu.addItem(.separator())
-            menu.addItem(.sectionHeader(title: "Accent Colour"))
+            themeItem.submenu = themeMenu
+            menu.addItem(themeItem)
+
+            let accentItem = NSMenuItem(title: "Accent Colour", action: nil, keyEquivalent: "")
+            accentItem.image = NSImage(systemSymbolName: "paintpalette", accessibilityDescription: nil)
+            let accentMenu = NSMenu(title: "Accent Colour")
+            accentMenu.autoenablesItems = false
+            accentMenu.presentationStyle = .palette
+            accentMenu.selectionMode = .selectOne
             var choices: [(String, String?)] = [("Default", nil)] + accents.map { ($0.0, Optional($0.1)) }
             if let hex = parent.settings.accent, !accents.contains(where: { $0.1 == hex }) { choices.append(("Custom", hex)) }
             for (name, hex) in choices {
                 let item = NSMenuItem(title: name, action: #selector(selectAccent(_:)), keyEquivalent: "")
                 item.target = self; item.representedObject = hex
                 let rgb = hex.flatMap { UInt32($0, radix: 16) } ?? ThemePalette.resolve(parent.settings.theme, systemDark: parent.dark).accent
-                item.image = AppearanceTile.image(background: rgb)
+                item.image = AppearanceTile.image(background: rgb, side: 16)
+                item.toolTip = name
                 item.state = parent.settings.accent == hex ? .on : .off
-                menu.addItem(item)
+                accentMenu.addItem(item)
             }
+            accentItem.submenu = accentMenu
+            menu.addItem(accentItem)
             menu.addItem(.separator())
             // Nil target: the app delegate handles it through the responder chain.
             let updates = NSMenuItem(title: "Check for Updates…", action: #selector(AppDelegate.checkForUpdates(_:)), keyEquivalent: "")

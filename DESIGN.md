@@ -86,14 +86,19 @@ Text and secondary text meet WCAG AA (4.5:1) on window and surface in all palett
 - Row menu: a vertical ellipsis in the system secondary colour, visible on hover and
   on the selected row. Items: `Pin`, `Unpin`, `Open in New Window`, `Rename`, `Copy Link`, `Colour`, `Delete`.
 - Sidebar bottom right: plain secondary `gearshape` button with help `Settings`.
-  Menu sections: `Theme` (`System`, `Light`, `Dark`, `Ember`, `Paper`, `Midnight`, `Forest`, `Sand`, `Rose`), `Accent Colour` (`Default`,
-  `Orange`, `Blue`, `Purple`, `Pink`, `Green`, `Graphite`; `Custom` if a different
-  colour is set). The gear opens an AppKit `NSMenu` with original-colour item images
-  and native checkmarks on current choices. Theme and accent choices in this menu and
-  Settings use non-template 14 × 14 pt rounded-square tiles (3 pt radius, no border or
-  inner square): themes split diagonally, full bleed, with the window colour in the
-  top-left half and accent in the bottom-right half. System splits Light and Dark
-  window colours. Accent tiles use one solid fill. After a divider, `Settings…` opens
+  The gear opens an AppKit `NSMenu` with four items: `Theme` (`circle.lefthalf.filled`,
+  submenu: `System`, `Light`, `Dark`, `Ember`, `Paper`, `Midnight`, `Forest`, `Sand`, `Rose`),
+  `Accent Colour` (`paintpalette`, submenu: `Default`, `Orange`, `Blue`, `Purple`, `Pink`,
+  `Green`, `Graphite`; `Custom` if a different colour is set), then a divider,
+  `Check for Updates…` (`arrow.triangle.2.circlepath`) and `Settings…` (`gearshape`).
+  Both submenus use the native palette presentation: a horizontal row of colour
+  tiles without visible titles, single selection, and the current choice selected.
+  Each tile retains its title for accessibility and tooltip. Theme and accent choices
+  use non-template rounded-square tiles (16 × 16 pt in the menu, 14 × 14 pt in
+  Settings, 3 pt radius, one solid fill, no border, inner square or diagonal split).
+  Theme tiles use the theme's window colour (Light's window colour for System).
+  Accent tiles use the accent colour (the current theme's accent for Default). Settings
+  keeps labelled theme choices. `Settings…` opens
   the full Settings window. The menu shares its appearance values with Settings.
 - Colour submenu: `None`, `Yellow`, `Green`, `Blue`, `Pink`, `Purple`, `Grey`.
 - Header: chat title, icon-only `link` button with help `Copy Link`, in the unified toolbar without a bubble.

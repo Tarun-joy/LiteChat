@@ -32,8 +32,30 @@ final class ThemeTests: XCTestCase {
         let settings = ChatSettings(defaults: defaults)
         settings.theme = .midnight
         settings.accent = "123456"
-        let coordinator = AppearanceMenuButton(settings: settings, dark: true, openSettings: {}).makeCoordinator()
+        var openedSettings = false
+        let coordinator = AppearanceMenuButton(settings: settings, dark: true, openSettings: { openedSettings = true }).makeCoordinator()
         let menu = coordinator.menu()
+        XCTAssertEqual(menu.items.map(\.title), ["Theme", "Accent Colour", "", "Check for Updates…", "Settings…"])
+        XCTAssertTrue(menu.items[2].isSeparatorItem)
+        XCTAssertNotNil(menu.items[0].image)
+        XCTAssertNotNil(menu.items[1].image)
+        XCTAssertTrue(menu.items[0].isEnabled)
+        XCTAssertTrue(menu.items[1].isEnabled)
+        let themeMenu = try XCTUnwrap(menu.items[0].submenu)
+        let accentMenu = try XCTUnwrap(menu.items[1].submenu)
+        for submenu in [themeMenu, accentMenu] {
+            XCTAssertEqual(submenu.presentationStyle, .palette)
+            XCTAssertEqual(submenu.selectionMode, .selectOne)
+            for item in submenu.items { XCTAssertEqual(item.toolTip, item.title) }
+        }
+        XCTAssertEqual(themeMenu.items.map(\.title), ChatTheme.allCases.map(\.rawValue))
+        XCTAssertEqual(accentMenu.items.map(\.title), ["Default", "Orange", "Blue", "Purple", "Pink", "Green", "Graphite", "Custom"])
+        XCTAssertNotNil(menu.items[3].image)
+        XCTAssertNil(menu.items[3].target)
+        XCTAssertEqual(menu.items[3].action, #selector(AppDelegate.checkForUpdates(_:)))
+        XCTAssertNotNil(menu.items[4].image)
+        menu.performActionForItem(at: 4)
+        XCTAssertTrue(openedSettings)
         func assertPixel(_ bitmap: NSBitmapImageRep, x: Int, y: Int, rgb: UInt32, file: StaticString = #filePath, line: UInt = #line) throws {
             let pixel = try XCTUnwrap(bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB), file: file, line: line)
             XCTAssertEqual(pixel.alphaComponent, 1, accuracy: 0.02, file: file, line: line)
@@ -47,25 +69,25 @@ final class ThemeTests: XCTestCase {
             XCTAssertEqual(pixel.blueComponent, expected.blueComponent, accuracy: 0.02, file: file, line: line)
         }
         for theme in ChatTheme.allCases {
-            let item = try XCTUnwrap(menu.item(withTitle: theme.rawValue))
+            let item = try XCTUnwrap(themeMenu.item(withTitle: theme.rawValue))
             let image = try XCTUnwrap(item.image)
             XCTAssertFalse(image.isTemplate)
-            XCTAssertEqual(image.size, NSSize(width: 14, height: 14))
+            XCTAssertEqual(image.size, NSSize(width: 16, height: 16))
             let bitmap = try XCTUnwrap(NSBitmapImageRep(data: XCTUnwrap(image.tiffRepresentation)))
             let palette = ThemePalette.resolve(theme, systemDark: false)
-            let second = theme == .system ? ThemePalette.resolve(.dark, systemDark: true).window : palette.accent
             let w = bitmap.pixelsWide, h = bitmap.pixelsHigh
-            // NSBitmapImageRep rows start at the top. Both colours reach the edges.
+            // The window colour fills the centre, both halves and the edges.
+            try assertPixel(bitmap, x: w / 2, y: h / 2, rgb: palette.window)
             try assertPixel(bitmap, x: w / 4, y: h / 4, rgb: palette.window)
-            try assertPixel(bitmap, x: w * 3 / 4, y: h * 3 / 4, rgb: second)
+            try assertPixel(bitmap, x: w * 3 / 4, y: h * 3 / 4, rgb: palette.window)
             try assertPixel(bitmap, x: 0, y: h / 2, rgb: palette.window)
-            try assertPixel(bitmap, x: w - 1, y: h / 2, rgb: second)
+            try assertPixel(bitmap, x: w - 1, y: h / 2, rgb: palette.window)
             XCTAssertLessThan(try XCTUnwrap(bitmap.colorAt(x: 0, y: 0)).alphaComponent, 0.5)
             XCTAssertEqual(item.state, theme == .midnight ? .on : .off)
         }
-        let blue = try XCTUnwrap(menu.item(withTitle: "Blue")?.image)
+        let blue = try XCTUnwrap(accentMenu.item(withTitle: "Blue")?.image)
         XCTAssertFalse(blue.isTemplate)
-        XCTAssertEqual(blue.size, NSSize(width: 14, height: 14))
+        XCTAssertEqual(blue.size, NSSize(width: 16, height: 16))
         let bitmap = try XCTUnwrap(NSBitmapImageRep(data: XCTUnwrap(blue.tiffRepresentation)))
         try assertPixel(bitmap, x: 0, y: bitmap.pixelsHigh / 2, rgb: 0x007AFF)
         let pixel = try XCTUnwrap(bitmap.colorAt(x: bitmap.pixelsWide / 2, y: bitmap.pixelsHigh / 2)?.usingColorSpace(.sRGB))
@@ -77,18 +99,25 @@ final class ThemeTests: XCTestCase {
         for (name, rgb) in [("Default", ThemePalette.resolve(.midnight, systemDark: true).accent),
                             ("Orange", 0xD97757), ("Blue", 0x007AFF), ("Purple", 0xAF52DE),
                             ("Pink", 0xFF2D55), ("Green", 0x34C759), ("Graphite", 0x8E8E93), ("Custom", 0x123456)] {
-            let item = try XCTUnwrap(menu.item(withTitle: name))
+            let item = try XCTUnwrap(accentMenu.item(withTitle: name))
             let image = try XCTUnwrap(item.image)
             XCTAssertFalse(image.isTemplate)
-            XCTAssertEqual(image.size, NSSize(width: 14, height: 14))
+            XCTAssertEqual(image.size, NSSize(width: 16, height: 16))
             let tile = try XCTUnwrap(NSBitmapImageRep(data: XCTUnwrap(image.tiffRepresentation)))
             try assertPixel(tile, x: 0, y: tile.pixelsHigh / 2, rgb: rgb)
             try assertPixel(tile, x: tile.pixelsWide * 3 / 4, y: tile.pixelsHigh * 3 / 4, rgb: rgb)
             XCTAssertEqual(item.state, name == "Custom" ? .on : .off)
         }
-        XCTAssertNotNil(menu.item(withTitle: "Settings…")?.image)
-        settings.accent = nil
-        let defaultMenu = coordinator.menu()
+        themeMenu.performActionForItem(at: ChatTheme.allCases.firstIndex(of: .forest)!)
+        XCTAssertEqual(settings.theme, .forest)
+        accentMenu.performActionForItem(at: 2)
+        XCTAssertEqual(settings.accent, "007AFF")
+        let selectedMenu = coordinator.menu()
+        XCTAssertEqual(selectedMenu.item(withTitle: "Theme")?.submenu?.item(withTitle: "Forest")?.state, .on)
+        XCTAssertEqual(selectedMenu.item(withTitle: "Accent Colour")?.submenu?.item(withTitle: "Blue")?.state, .on)
+        accentMenu.performActionForItem(at: 0)
+        XCTAssertNil(settings.accent)
+        let defaultMenu = try XCTUnwrap(coordinator.menu().item(withTitle: "Accent Colour")?.submenu)
         XCTAssertEqual(defaultMenu.item(withTitle: "Default")?.state, .on)
         XCTAssertNil(defaultMenu.item(withTitle: "Custom"))
     }
