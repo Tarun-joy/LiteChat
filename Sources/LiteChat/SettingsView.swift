@@ -102,6 +102,10 @@ struct AppearanceMenuButton: NSViewRepresentable {
                 menu.addItem(item)
             }
             menu.addItem(.separator())
+            // Nil target: the app delegate handles it through the responder chain.
+            let updates = NSMenuItem(title: "Check for Updates…", action: #selector(AppDelegate.checkForUpdates(_:)), keyEquivalent: "")
+            updates.image = NSImage(systemSymbolName: "arrow.triangle.2.circlepath", accessibilityDescription: nil)
+            menu.addItem(updates)
             let item = NSMenuItem(title: "Settings…", action: #selector(settings), keyEquivalent: "")
             item.target = self
             item.image = NSImage(systemSymbolName: "gearshape", accessibilityDescription: nil)
@@ -162,6 +166,13 @@ struct GeneralSettings: View {
                             }
                         }
                 }
+                HStack {
+                    Toggle("Check for updates automatically", isOn: $settings.checkForUpdatesAutomatically)
+                    Spacer()
+                    Text("Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?")")
+                        .font(.caption).foregroundStyle(colours.secondary)
+                    Button("Check Now") { NSApp.sendAction(#selector(AppDelegate.checkForUpdates(_:)), to: nil, from: nil) }
+                }
                 Text("System prompt").font(.system(size: 12, weight: .semibold)).foregroundStyle(colours.secondary)
                 TextEditor(text: $prompt).scrollContentBackground(.hidden).frame(minHeight: 80).padding(6)
                     .chatCard(radius: 6, fill: colours.surface, border: colours.border).accessibilityLabel("System prompt")
@@ -180,7 +191,6 @@ struct GeneralSettings: View {
                 }
                 HStack { Spacer(); Button("Reset") { prompt = ChatSettings.defaultPrompt }; Button("Apply") { settings.systemPrompt = prompt }.buttonStyle(.borderedProminent).disabled(prompt == settings.systemPrompt) }
                 Text("Changes apply when no answer is running.").font(.caption).foregroundStyle(colours.secondary)
-                Toggle("Check for updates automatically", isOn: $settings.checkForUpdatesAutomatically)
             }.padding(28)
         }.chatAppearance().onAppear { prompt = settings.systemPrompt }
     }

@@ -165,16 +165,17 @@ Text and secondary text meet WCAG AA (4.5:1) on window and surface in all palett
     with the provider text.
 - Settings tabs: `General` (`Default Model`, a searchable picker with the same
   provider icons and model list as the composer; initially GPT-5.6 Luna if available,
-  otherwise the first available model; system prompt editor showing the default
+  otherwise the first available model; directly below it, the `Check for updates automatically`
+  toggle (on by default), the current `Version`, and a `Check Now` button; system prompt editor showing the default
   `You are a helpful assistant.`, `Reset`, `Apply`; `Answer Format` with `Plain`,
   `My Pi style`, `Custom`; for `Custom`, an editor below it; for `My Pi style`, the
   caption `Uses ~/.pi/agent/APPEND_SYSTEM.md`; hint
-  `Changes apply when no answer is running.`; `Check for updates automatically` toggle,
-  on by default), `Appearance` (`Theme`: `System`,
+  `Changes apply when no answer is running.`), `Appearance` (`Theme`: `System`,
   `Light`, `Dark`, `Ember`, `Paper`, `Midnight`, `Forest`, `Sand`, `Rose` with the same rounded-square colour tiles as the menu; `Accent Colour` with a solid rounded-square tile and `Use Default`; `Colour Tree Answers` toggle;
   `Colour Preset` with `Same as Pi`, `Semantic`, `Vivid`, `Soft`, `Accessible`,
   `Mono`), `Shortcut` (`Show Quick Bar` with modifier and key menus).
-- App menu: `Check for Updates…` immediately below About. A manual check reports
+- App menu: `Check for Updates…` immediately below About; the sidebar gear menu has the
+  same item (`arrow.triangle.2.circlepath`) above `Settings…`. A manual check reports
   `You’re up to date` or an error in a native alert; a verified newer app shows one
   small non-modal panel: `LiteChat X.Y is ready`, `Restart Now`, `Later`.
 - Missing Pi style file note in Settings:

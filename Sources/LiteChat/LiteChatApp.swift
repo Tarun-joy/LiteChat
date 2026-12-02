@@ -9,7 +9,7 @@ import LiteChatCore
             .defaultSize(width: 1200, height: 800).windowToolbarStyle(.unified(showsTitle: true)).windowResizability(.contentMinSize)
             .commands {
                 CommandGroup(after: .appInfo) {
-                    Button("Check for Updates…") { delegate.updates.checkManually() }
+                    Button("Check for Updates…") { delegate.checkForUpdates(nil) }
                 }
                 CommandGroup(after: .newItem) {
                     Button("Open in New Window") { delegate.openCurrentInNewWindow() }
@@ -50,6 +50,8 @@ import LiteChatCore
         WindowSession(configuration: .init(sessionDirectory: dataDirectory.appending(path: "sessions"), logFile: URL.libraryDirectory.appending(path: "Logs/LiteChat/litechat.log")), store: store, registry: registry)
     }
     func cacheModels(_ models: [ChatModel]) { if !models.isEmpty { modelCache.models = models } }
+    /// Responder-chain target for the gear menu and Settings "Check Now".
+    @objc func checkForUpdates(_ sender: Any?) { updates.checkManually() }
     func applicationDidFinishLaunching(_ notification: Notification) {
         (try? mainSession.get())?.engine.logIconDirectory(icons)
         (try? mainSession.get())?.engine.logLogoResource()
