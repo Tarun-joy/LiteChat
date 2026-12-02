@@ -27,8 +27,19 @@ struct PopOutView: View {
 
 struct PopOutLayout<Conversation: View>: View {
     @ViewBuilder let conversation: Conversation
+    @Environment(\.chatColours) private var colours
     var body: some View {
-        conversation.chatAppearance()
+        ZStack {
+            if #available(macOS 26, *) {
+                colours.window.backgroundExtensionEffect()
+            } else {
+                colours.window.ignoresSafeArea()
+            }
+            conversation
+                .font(.system(size: 14, weight: .regular))
+                .foregroundStyle(colours.text)
+                .tint(colours.accent)
+        }
     }
 }
 
@@ -45,21 +56,15 @@ struct PopOutTitle: View {
     }
 }
 
-@MainActor @Observable final class PopOutController: NSObject, NSWindowDelegate, NSToolbarDelegate {
+@MainActor @Observable final class PopOutController: NSObject, NSWindowDelegate {
     let session: WindowSession
     let initialChat: HistoryChat
     private(set) var restored = false
     private(set) var restoring = true
     @ObservationIgnored private var isClosed = false
-    var floating: Bool { didSet { window.level = floating ? .floating : .normal; updateToolbar(); changed() } }
-    private static let titleItem = NSToolbarItem.Identifier("ChatTitle")
-    private static let pinItem = NSToolbarItem.Identifier("FloatOnTop")
-    private static let copyItem = NSToolbarItem.Identifier("CopyLink")
+    var floating: Bool { didSet { window.level = floating ? .floating : .normal; changed() } }
     var editingTitle = false
     @ObservationIgnored let window: NSWindow
-    @ObservationIgnored private let titleAccessory = NSTitlebarAccessoryViewController()
-    @ObservationIgnored private let pinAccessory = NSTitlebarAccessoryViewController()
-    @ObservationIgnored private let copyAccessory = NSTitlebarAccessoryViewController()
     @ObservationIgnored private let changed: () -> Void
     @ObservationIgnored private let closed: () -> Void
     @ObservationIgnored private let historyChanged: () -> Void
@@ -72,99 +77,27 @@ struct PopOutTitle: View {
         window.title = chat.title; window.titleVisibility = .hidden; window.titlebarAppearsTransparent = true
         window.titlebarSeparatorStyle = .none
         window.toolbarStyle = .unified
-        let toolbar = NSToolbar(identifier: "PopOutToolbar")
-        toolbar.delegate = self
-        toolbar.displayMode = .iconOnly
-        toolbar.centeredItemIdentifiers = [Self.titleItem]
-        window.toolbar = toolbar
-        // AppKit's plain toolbar item style still uses Liquid Glass on macOS 26.
-        // Titlebar accessories keep native controls in the same row without that background.
-        if #available(macOS 26, *) {
-            titleAccessory.layoutAttribute = .left
-            titleAccessory.view = titleView(chat)
-            window.addTitlebarAccessoryViewController(titleAccessory)
-            pinAccessory.layoutAttribute = .right
-            let pin = NSButton(image: NSImage(systemSymbolName: floating ? "pin.fill" : "pin", accessibilityDescription: "Float on Top") ?? NSImage(), target: self, action: #selector(toggleFloating))
-            pin.isBordered = false
-            pin.toolTip = "Float on Top"
-            pin.setAccessibilityLabel("Float on Top")
-            pin.frame = NSRect(x: 0, y: 0, width: 36, height: 28)
-            pinAccessory.view = pin
-            window.addTitlebarAccessoryViewController(pinAccessory)
-            copyAccessory.layoutAttribute = .right
-            let copy = NSHostingView(rootView: HeaderCopyLink(action: { [weak self] in self?.copyLink() }).frame(width: 28, height: 28))
-            copy.frame.size = copy.fittingSize
-            copyAccessory.view = copy
-            window.addTitlebarAccessoryViewController(copyAccessory)
-        }
-        window.isMovableByWindowBackground = true; window.isReleasedWhenClosed = false; window.contentMinSize = NSSize(width: 360, height: 320)
+        window.isMovableByWindowBackground = true; window.isReleasedWhenClosed = false
         window.level = floating ? .floating : .normal
-        window.contentView = NSHostingView(rootView: PopOutHost(controller: self, settings: settings, icons: icons, models: models))
+        // Bridge the SwiftUI toolbar into the window so AppKit supplies the native scroll edge.
+        let host = NSHostingController(rootView: PopOutHost(controller: self, settings: settings, icons: icons, models: models))
+        host.sceneBridgingOptions = [.toolbars]
+        host.sizingOptions = [] // The window owns its initial, minimum and restored sizes.
+        window.contentViewController = host
+        window.contentMinSize = NSSize(width: 360, height: 320)
+        window.setContentSize(NSSize(width: 520, height: 640))
         if let frame = placement?.frame, NSScreen.screens.contains(where: { $0.visibleFrame.intersects(frame) }) { window.setFrame(frame, display: false) }
         else { window.center() }
         window.delegate = self
     }
-    func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        if #available(macOS 26, *) { return [] }
-        return [Self.titleItem, .flexibleSpace, Self.copyItem, Self.pinItem]
-    }
-    func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        toolbarDefaultItemIdentifiers(toolbar)
-    }
-    func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier identifier: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
-        let item = NSToolbarItem(itemIdentifier: identifier)
-        if identifier == Self.titleItem {
-            item.label = "Chat Title"
-            item.view = titleView(session.chat.currentChat ?? initialChat)
-            item.visibilityPriority = .high
-        } else if identifier == Self.copyItem {
-            item.label = "Copy Link"; item.toolTip = "Copy Link"
-            let view = NSHostingView(rootView: HeaderCopyLink(action: { [weak self] in self?.copyLink() }))
-            view.frame.size = view.fittingSize
-            item.view = view
-        } else if identifier == Self.pinItem {
-            item.label = "Float on Top"
-            item.toolTip = "Float on Top"
-            item.image = NSImage(systemSymbolName: floating ? "pin.fill" : "pin", accessibilityDescription: "Float on Top")
-            item.target = self
-            item.action = #selector(toggleFloating)
-            item.visibilityPriority = .user
-        } else { return nil }
-        return item
-    }
-    private func titleView(_ row: HistoryChat) -> NSView {
-        let view = NSHostingView(rootView: titleContent(row))
-        view.frame.size = NSSize(width: 220, height: 28)
-        return view
-    }
-    private func titleContent(_ row: HistoryChat) -> PopOutTitle {
-        PopOutTitle(row: row, editing: Binding(get: { [weak self] in self?.editingTitle ?? false }, set: { [weak self] in self?.editingTitle = $0; self?.updateToolbar() }), rename: { [weak self] title in
-            self?.session.chat.renameChat(row.id, title: title)
-            self?.historyDidChange()
-        })
-    }
-    func beginRename() { editingTitle = true; show(); updateToolbar() }
-    private func copyLink() { copyToPasteboard((session.chat.currentChat ?? initialChat).sessionPath) }
-    @objc private func toggleFloating() { floating.toggle() }
-    func updateToolbar() {
-        let row = session.chat.currentChat ?? initialChat
-        window.title = row.title
-        if #available(macOS 26, *) {
-            // Resize the installed accessory rather than replacing its view hierarchy.
-            if let view = titleAccessory.view as? NSHostingView<PopOutTitle> {
-                view.rootView = titleContent(row)
-            }
-            (pinAccessory.view as? NSButton)?.image = NSImage(systemSymbolName: floating ? "pin.fill" : "pin", accessibilityDescription: "Float on Top")
-        }
-        for item in window.toolbar?.items ?? [] {
-            if item.itemIdentifier == Self.titleItem, let view = item.view as? NSHostingView<PopOutTitle> { view.rootView = titleContent(row) }
-            if item.itemIdentifier == Self.pinItem {
-                item.image = NSImage(systemSymbolName: floating ? "pin.fill" : "pin", accessibilityDescription: "Float on Top")
-            }
-        }
-    }
+    func beginRename() { editingTitle = true; show() }
     var placement: PopOutPlacement { .init(chatID: initialChat.id, frame: window.frame, floating: floating) }
-    func show() { window.makeKeyAndOrderFront(nil) }
+    func show() {
+        window.makeKeyAndOrderFront(nil)
+        // Hosting's first layout installs the toolbar and updates window sizing.
+        window.contentView?.layoutSubtreeIfNeeded()
+        window.contentMinSize = NSSize(width: 360, height: 320)
+    }
     func restore() async -> Bool {
         guard !isClosed else { return false }
         restoring = true
@@ -189,7 +122,7 @@ struct PopOutTitle: View {
     func windowWillClose(_ notification: Notification) {
         placementSave?.cancel()
         isClosed = true; session.close(); closed()
-        window.contentView = nil
+        window.contentViewController = nil
     }
 }
 
@@ -200,14 +133,47 @@ private struct PopOutHost: View {
     let models: ([ChatModel]) -> Void
     var body: some View {
         let chat = controller.session.chat
+        let row = chat.currentChat ?? controller.initialChat
         PopOutView(chat: chat, initialChat: controller.initialChat, icons: icons, restored: controller.restored, restoring: controller.restoring, retry: { Task { _ = await controller.restore(); models(chat.models) } })
-            .frame(minWidth: 360, minHeight: 320)
+            .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+            .toolbar {
+                if #available(macOS 26, *) {
+                    ToolbarItem(placement: .navigation) { titleControl(row) }
+                        .sharedBackgroundVisibility(.hidden)
+                    ToolbarSpacer(.flexible, placement: .primaryAction)
+                    ToolbarItem(placement: .primaryAction) { copyLinkButton(row) }
+                        .sharedBackgroundVisibility(.hidden)
+                    ToolbarItem(placement: .primaryAction) { pinButton }
+                        .sharedBackgroundVisibility(.hidden)
+                } else {
+                    ToolbarItem(placement: .principal) { titleControl(row) }
+                    ToolbarItem(placement: .primaryAction) { copyLinkButton(row) }
+                    ToolbarItem(placement: .primaryAction) { pinButton }
+                }
+            }
             .chatSettingsAppearance(settings)
-            .onChange(of: chat.currentChat) { controller.updateToolbar() }
+            .onChange(of: row.title) { controller.window.title = row.title }
             .onChange(of: controller.restored) { if controller.restored { models(chat.models) } }
             .onChange(of: chat.models) { if !chat.models.isEmpty { models(chat.models) } }
             .onChange(of: chat.history) { controller.historyDidChange() }
             .applyPromptSettings(settings, chat: chat)
+    }
+
+    private func titleControl(_ row: HistoryChat) -> some View {
+        PopOutTitle(row: row, editing: $controller.editingTitle, rename: { title in
+            controller.session.chat.renameChat(row.id, title: title)
+            controller.historyDidChange()
+        })
+    }
+
+    private func copyLinkButton(_ row: HistoryChat) -> some View {
+        HeaderCopyLink(action: { copyToPasteboard(row.sessionPath) })
+    }
+
+    private var pinButton: some View {
+        Button("Float on Top", systemImage: controller.floating ? "pin.fill" : "pin") {
+            controller.floating.toggle()
+        }.labelStyle(.iconOnly).buttonStyle(.plain).help("Float on Top")
     }
 }
 
