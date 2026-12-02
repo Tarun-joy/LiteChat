@@ -1,8 +1,10 @@
 import AppKit
 import LiteChatCore
 
-@MainActor final class UpdateController: NSObject {
-    private let settings: ChatSettings
+@MainActor @Observable final class UpdateController: NSObject {
+    /// Version of the newest published release, once a check has succeeded.
+    private(set) var latestVersion: String?
+    @ObservationIgnored private let settings: ChatSettings
     private let updater: AppUpdate
     private var checkTask: Task<Void, Never>?
     private var checking = false
@@ -34,6 +36,8 @@ import LiteChatCore
     }
 
     func checkManually() { Task { await check(manual: true) } }
+    /// Quiet check so Settings can show the latest release version.
+    func refreshLatest() { if latestVersion == nil { Task { await check(manual: false) } } }
 
     private func check(manual: Bool) async {
         guard enabled else { return }
@@ -50,6 +54,7 @@ import LiteChatCore
             guard let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
                   let identifier = Bundle.main.bundleIdentifier else { throw UpdateError("Could not read the current app version.") }
             let release = try await updater.latestRelease()
+            latestVersion = release.version
             switch release.decision(currentVersion: version) {
             case .upToDate:
                 updater.record("Up to date (\(version))")

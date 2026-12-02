@@ -17,7 +17,7 @@ import LiteChatCore
                 }
             }
         Settings {
-            SettingsView(settings: delegate.settings, hotKeyError: delegate.hotKeyError, models: delegate.lastModels, icons: delegate.icons)
+            SettingsView(settings: delegate.settings, hotKeyError: delegate.hotKeyError, models: delegate.lastModels, icons: delegate.icons, updates: delegate.updates)
                 .onChange(of: delegate.settings.hotKeyModifier) { delegate.updateHotKey() }
                 .onChange(of: delegate.settings.hotKeyKey) { delegate.updateHotKey() }
         }.defaultSize(width: 520, height: 440).windowResizability(.contentMinSize)

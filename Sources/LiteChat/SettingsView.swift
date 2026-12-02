@@ -126,10 +126,11 @@ struct SettingsView: View {
     let hotKeyError: String?
     let models: [ChatModel]
     let icons: URL?
+    var updates: UpdateController? = nil
     @State var tab = 0
     var body: some View {
         TabView(selection: $tab) {
-            GeneralSettings(settings: settings, models: models, icons: icons).tabItem { Label("General", systemImage: "gearshape") }.tag(0)
+            GeneralSettings(settings: settings, models: models, icons: icons, latestVersion: updates?.latestVersion, refreshLatest: { updates?.refreshLatest() }).tabItem { Label("General", systemImage: "gearshape") }.tag(0)
             AppearanceSettings(settings: settings).tabItem { Label("Appearance", systemImage: "circle.lefthalf.filled") }.tag(1)
             ShortcutSettings(settings: settings, hotKeyError: hotKeyError).tabItem { Label("Shortcut", systemImage: "keyboard") }.tag(2)
         }.frame(minWidth: 460, idealWidth: 520, minHeight: 360, idealHeight: 440)
@@ -141,6 +142,8 @@ struct GeneralSettings: View {
     @Bindable var settings: ChatSettings
     var models: [ChatModel] = []
     var icons: URL? = nil
+    var latestVersion: String? = nil
+    var refreshLatest: () -> Void = {}
     @State private var prompt = ""
     @State private var showModels = false
     @State private var modelSearch = ""
@@ -169,8 +172,10 @@ struct GeneralSettings: View {
                 HStack {
                     Toggle("Check for updates automatically", isOn: $settings.checkForUpdatesAutomatically)
                     Spacer()
-                    Text("Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?")")
-                        .font(.caption).foregroundStyle(colours.secondary)
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text("Current \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?")")
+                        Text("Latest \(latestVersion ?? "—")")
+                    }.font(.caption).foregroundStyle(colours.secondary).monospacedDigit()
                     Button("Check Now") { NSApp.sendAction(#selector(AppDelegate.checkForUpdates(_:)), to: nil, from: nil) }
                 }
                 Text("System prompt").font(.system(size: 12, weight: .semibold)).foregroundStyle(colours.secondary)
@@ -192,7 +197,7 @@ struct GeneralSettings: View {
                 HStack { Spacer(); Button("Reset") { prompt = ChatSettings.defaultPrompt }; Button("Apply") { settings.systemPrompt = prompt }.buttonStyle(.borderedProminent).disabled(prompt == settings.systemPrompt) }
                 Text("Changes apply when no answer is running.").font(.caption).foregroundStyle(colours.secondary)
             }.padding(28)
-        }.chatAppearance().onAppear { prompt = settings.systemPrompt }
+        }.chatAppearance().onAppear { prompt = settings.systemPrompt; refreshLatest() }
     }
 }
 

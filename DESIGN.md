@@ -166,7 +166,8 @@ Text and secondary text meet WCAG AA (4.5:1) on window and surface in all palett
 - Settings tabs: `General` (`Default Model`, a searchable picker with the same
   provider icons and model list as the composer; initially GPT-5.6 Luna if available,
   otherwise the first available model; directly below it, the `Check for updates automatically`
-  toggle (on by default), the current `Version`, and a `Check Now` button; system prompt editor showing the default
+  toggle (on by default), `Current X.Y` and `Latest X.Y` captions (`Latest —` until a
+  check succeeds; opening Settings runs a quiet check), and a `Check Now` button; system prompt editor showing the default
   `You are a helpful assistant.`, `Reset`, `Apply`; `Answer Format` with `Plain`,
   `My Pi style`, `Custom`; for `Custom`, an editor below it; for `My Pi style`, the
   caption `Uses ~/.pi/agent/APPEND_SYSTEM.md`; hint
