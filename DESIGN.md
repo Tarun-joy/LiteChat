@@ -93,6 +93,8 @@ Text and secondary text meet WCAG AA (4.5:1) on window and surface in all palett
   `Check for Updates…` (`arrow.triangle.2.circlepath`) and `Settings…` (`gearshape`).
   Both submenus use the native palette presentation: a horizontal row of colour
   tiles without visible titles, single selection, and the current choice selected.
+  AppKit draws a palette inline in its parent menu, so each palette is nested one level
+  down: the top-level item opens a one-item submenu that holds the palette.
   Each tile retains its title for accessibility and tooltip. Theme and accent choices
   use non-template rounded-square tiles (16 × 16 pt in the menu, 14 × 14 pt in
   Settings, 3 pt radius, one solid fill, no border, inner square or diagonal split).

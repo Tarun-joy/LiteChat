@@ -197,7 +197,7 @@ final class SnapshotTests: XCTestCase {
         try render(AppearanceSettings(settings: settings).environment(\.colorScheme, .dark).frame(width: 520, height: 372), to: directory.appending(path: "settings-1.png"))
         for dark in [true, false] {
             let menu = AppearanceMenuButton(settings: settings, dark: dark, openSettings: {}).makeCoordinator().menu()
-            let items = menu.items.flatMap { $0.submenu?.items ?? [] }
+            let items = menu.items.flatMap { $0.submenu?.items.first?.submenu?.items ?? [] }
             let tiles = VStack(alignment: .leading, spacing: 4) {
                 ForEach(items, id: \.title) { item in
                     HStack {

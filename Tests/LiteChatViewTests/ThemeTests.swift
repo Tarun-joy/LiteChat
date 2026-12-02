@@ -41,8 +41,10 @@ final class ThemeTests: XCTestCase {
         XCTAssertNotNil(menu.items[1].image)
         XCTAssertTrue(menu.items[0].isEnabled)
         XCTAssertTrue(menu.items[1].isEnabled)
-        let themeMenu = try XCTUnwrap(menu.items[0].submenu)
-        let accentMenu = try XCTUnwrap(menu.items[1].submenu)
+        // Each top-level item opens a one-item submenu that holds the palette (shown inline there).
+        for item in menu.items.prefix(2) { XCTAssertEqual(item.submenu?.items.count, 1) }
+        let themeMenu = try XCTUnwrap(menu.items[0].submenu?.items.first?.submenu)
+        let accentMenu = try XCTUnwrap(menu.items[1].submenu?.items.first?.submenu)
         for submenu in [themeMenu, accentMenu] {
             XCTAssertEqual(submenu.presentationStyle, .palette)
             XCTAssertEqual(submenu.selectionMode, .selectOne)
@@ -113,11 +115,11 @@ final class ThemeTests: XCTestCase {
         accentMenu.performActionForItem(at: 2)
         XCTAssertEqual(settings.accent, "007AFF")
         let selectedMenu = coordinator.menu()
-        XCTAssertEqual(selectedMenu.item(withTitle: "Theme")?.submenu?.item(withTitle: "Forest")?.state, .on)
-        XCTAssertEqual(selectedMenu.item(withTitle: "Accent Colour")?.submenu?.item(withTitle: "Blue")?.state, .on)
+        XCTAssertEqual(selectedMenu.item(withTitle: "Theme")?.submenu?.items.first?.submenu?.item(withTitle: "Forest")?.state, .on)
+        XCTAssertEqual(selectedMenu.item(withTitle: "Accent Colour")?.submenu?.items.first?.submenu?.item(withTitle: "Blue")?.state, .on)
         accentMenu.performActionForItem(at: 0)
         XCTAssertNil(settings.accent)
-        let defaultMenu = try XCTUnwrap(coordinator.menu().item(withTitle: "Accent Colour")?.submenu)
+        let defaultMenu = try XCTUnwrap(coordinator.menu().item(withTitle: "Accent Colour")?.submenu?.items.first?.submenu)
         XCTAssertEqual(defaultMenu.item(withTitle: "Default")?.state, .on)
         XCTAssertNil(defaultMenu.item(withTitle: "Custom"))
     }

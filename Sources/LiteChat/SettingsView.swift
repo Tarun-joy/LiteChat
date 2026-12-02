@@ -62,6 +62,16 @@ struct AppearanceMenuButton: NSViewRepresentable {
         var parent: AppearanceMenuButton
         init(_ parent: AppearanceMenuButton) { self.parent = parent }
         private let accents = [("Orange", "D97757"), ("Blue", "007AFF"), ("Purple", "AF52DE"), ("Pink", "FF2D55"), ("Green", "34C759"), ("Graphite", "8E8E93")]
+        /// AppKit draws a palette inline in its parent menu, so each palette sits one level
+        /// down: the top-level item opens a submenu whose only content is the tile row.
+        static func holding(_ palette: NSMenu) -> NSMenu {
+            let container = NSMenu(title: palette.title)
+            let holder = NSMenuItem(title: palette.title, action: nil, keyEquivalent: "")
+            holder.submenu = palette
+            container.addItem(holder)
+            return container
+        }
+
         func menu() -> NSMenu {
             let menu = NSMenu()
             menu.autoenablesItems = false
@@ -79,7 +89,7 @@ struct AppearanceMenuButton: NSViewRepresentable {
                 item.state = parent.settings.theme == theme ? .on : .off
                 themeMenu.addItem(item)
             }
-            themeItem.submenu = themeMenu
+            themeItem.submenu = Self.holding(themeMenu)
             menu.addItem(themeItem)
 
             let accentItem = NSMenuItem(title: "Accent Colour", action: nil, keyEquivalent: "")
@@ -99,7 +109,7 @@ struct AppearanceMenuButton: NSViewRepresentable {
                 item.state = parent.settings.accent == hex ? .on : .off
                 accentMenu.addItem(item)
             }
-            accentItem.submenu = accentMenu
+            accentItem.submenu = Self.holding(accentMenu)
             menu.addItem(accentItem)
             menu.addItem(.separator())
             // Nil target: the app delegate handles it through the responder chain.
