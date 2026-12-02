@@ -51,12 +51,7 @@ struct ComposerView: View {
                     ComposerToolsMenu(tools: tools, canChange: canChange, attach: { pickingFiles = true }, selectTools: selectTools)
                         .frame(width: 26, height: 26)
                     MessageInput(text: $draft, send: send, pasteImage: addImage)
-                    Button(action: running ? stop : send) {
-                        Image(systemName: running ? "stop.fill" : "arrow.up")
-                            .font(.system(size: 13, weight: .semibold)).foregroundStyle(colours.dark ? colours.window : .white)
-                            .frame(width: 26, height: 26).background(colours.accent, in: Circle())
-                    }.buttonStyle(.plain).accessibilityLabel(running ? "Stop" : "Send")
-                        .disabled(running ? stopping : !canSend)
+                    sendButton.frame(width: 26, height: 26)
                 }
             }.padding(14).chatCard(radius: 14, fill: colours.surface, border: colours.border)
             HStack(spacing: 10) {
@@ -93,6 +88,27 @@ struct ComposerView: View {
         }
         .dropDestination(for: URL.self) { urls, _ in urls.forEach(attachFile); return !urls.isEmpty }
         .dropDestination(for: DroppedImage.self) { images, _ in images.forEach { addImage($0.data) }; return !images.isEmpty }
+    }
+
+    @ViewBuilder private var sendButton: some View {
+        let prominent = running || canSend
+        let title = running ? "Stop" : "Send"
+        let button = Button(action: running ? stop : send) {
+            Image(systemName: running ? "stop.fill" : "arrow.up")
+                .font(.system(size: 13, weight: .semibold))
+        }
+            .accessibilityLabel(title)
+            .help(title)
+            .buttonBorderShape(.circle)
+            .controlSize(.regular)
+            .disabled(running ? stopping : !canSend)
+        if #available(macOS 26, *) {
+            if prominent { button.buttonStyle(.glassProminent).tint(colours.accent) }
+            else { button.buttonStyle(.glass) }
+        } else {
+            if prominent { button.buttonStyle(.borderedProminent).tint(colours.accent) }
+            else { button.buttonStyle(.bordered) }
+        }
     }
 }
 

@@ -112,6 +112,11 @@ Text and secondary text meet WCAG AA (4.5:1) on window and surface in all palett
   with a scrollbar. Buttons stay on the bottom row. Attachment chips sit above the
   input inside the card. Same rule in the empty state, conversation, pop-out and quick
   bar. Return sends; Shift+Return adds a line; image paste and drop are supported.
+- Main and pop-out composers use a native round 26 pt send/stop button, matching
+  Scroll to Latest: disabled `arrow.up` with the glass style when sending is
+  unavailable; accent-tinted prominent glass with `arrow.up` when ready or
+  `stop.fill` while running. On macOS 15 use bordered and bordered prominent
+  circle styles instead. Accessibility labels and help are `Send` and `Stop`.
 - The composer's `+` opens an AppKit `NSMenu` beneath the button with item images:
   `Attach Files…` (paperclip, Cmd+U, also available with the menu closed), a divider,
   `Tools` (wrench.and.screwdriver, a padded native `NSSwitch` row), and `Permission`
@@ -132,7 +137,7 @@ Text and secondary text meet WCAG AA (4.5:1) on window and surface in all palett
 - Model menu: search field placeholder `Search models`, sections by provider name.
 - Answer actions on hover: icons only, `doc.on.doc` and `arrow.clockwise` (last answer
   only for regenerate), with help `Copy` and `Regenerate`.
-- User message action on hover: `pencil.line` icon with help `Edit`, below and aligned
+- User message action on hover: `square.and.pencil` icon with help `Edit`, below and aligned
   with the trailing edge of the bubble.
 - Edit state: the bubble becomes an editor with `Cancel` and `Send`.
 - Code block header: language name on the left, `Copy` on the right.
