@@ -29,9 +29,13 @@ public struct HistoryChat: Identifiable, Equatable, Sendable {
     public var pinned: Bool
     public var colour: ChatColour?
     public var tools: ChatTools
-    public init(id: UUID = UUID(), title: String, sessionPath: String, provider: String, modelID: String, created: Date = Date(), updated: Date = Date(), pinned: Bool = false, colour: ChatColour? = nil, tools: ChatTools = .init()) {
+    public var theme: ChatTheme?
+    public var accent: String?
+    public var answerFormat: AnswerFormat?
+    public init(id: UUID = UUID(), title: String, sessionPath: String, provider: String, modelID: String, created: Date = Date(), updated: Date = Date(), pinned: Bool = false, colour: ChatColour? = nil, tools: ChatTools = .init(), theme: ChatTheme? = nil, accent: String? = nil, answerFormat: AnswerFormat? = nil) {
         self.id = id; self.title = title; self.sessionPath = sessionPath; self.provider = provider; self.modelID = modelID; self.created = created; self.updated = updated
         self.pinned = pinned; self.colour = colour; self.tools = tools
+        self.theme = theme; self.accent = accent; self.answerFormat = answerFormat
     }
 }
 
@@ -83,6 +87,12 @@ public final class HistoryStore {
                 try execute("ALTER TABLE chats ADD COLUMN tool_permission TEXT NOT NULL DEFAULT 'readOnly'")
                 try execute("PRAGMA user_version = 4")
             }
+            if version < 5 {
+                try execute("ALTER TABLE chats ADD COLUMN theme TEXT")
+                try execute("ALTER TABLE chats ADD COLUMN accent TEXT")
+                try execute("ALTER TABLE chats ADD COLUMN answer_format TEXT")
+                try execute("PRAGMA user_version = 5")
+            }
         }
     }
     deinit { sqlite3_close(db) }
@@ -110,8 +120,8 @@ public final class HistoryStore {
     }
     public func save(_ chat: HistoryChat, messageTexts: [String]) throws {
         try transaction {
-            // Existing pin and colour belong to the history row, not an engine snapshot.
-            try execute("INSERT INTO chats(id,title,path,provider,model,created,updated,pinned,colour,tools,tool_permission) VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET title=CASE WHEN chats.renamed=1 THEN chats.title ELSE excluded.title END,path=excluded.path,provider=excluded.provider,model=excluded.model,updated=excluded.updated", [chat.id.uuidString, chat.title, chat.sessionPath, chat.provider, chat.modelID, String(chat.created.timeIntervalSince1970), String(chat.updated.timeIntervalSince1970), chat.pinned ? "1" : "0", chat.colour?.rawValue, chat.tools.enabled ? "1" : "0", chat.tools.permission.rawValue])
+            // Existing chat preferences belong to the history row, not an engine snapshot.
+            try execute("INSERT INTO chats(id,title,path,provider,model,created,updated,pinned,colour,tools,tool_permission,theme,accent,answer_format) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET title=CASE WHEN chats.renamed=1 THEN chats.title ELSE excluded.title END,path=excluded.path,provider=excluded.provider,model=excluded.model,updated=excluded.updated", [chat.id.uuidString, chat.title, chat.sessionPath, chat.provider, chat.modelID, String(chat.created.timeIntervalSince1970), String(chat.updated.timeIntervalSince1970), chat.pinned ? "1" : "0", chat.colour?.rawValue, chat.tools.enabled ? "1" : "0", chat.tools.permission.rawValue, chat.theme?.rawValue, chat.accent, chat.answerFormat?.rawValue])
             try execute("DELETE FROM search WHERE chat_id=?", [chat.id.uuidString])
             for text in messageTexts { try execute("INSERT INTO search VALUES(?,?)", [chat.id.uuidString, text]) }
         }
@@ -139,6 +149,14 @@ public final class HistoryStore {
 
     public func setTools(_ id: UUID, tools: ChatTools) throws {
         try execute("UPDATE chats SET tools=?,tool_permission=? WHERE id=?", [tools.enabled ? "1" : "0", tools.permission.rawValue, id.uuidString])
+    }
+
+    public func setAppearance(_ id: UUID, theme: ChatTheme?, accent: String?) throws {
+        try execute("UPDATE chats SET theme=?,accent=? WHERE id=?", [theme?.rawValue, accent, id.uuidString])
+    }
+
+    public func setAnswerFormat(_ id: UUID, format: AnswerFormat) throws {
+        try execute("UPDATE chats SET answer_format=? WHERE id=?", [format.rawValue, id.uuidString])
     }
 
     public func chats(matching query: String = "") throws -> [HistoryChat] {
@@ -171,12 +189,12 @@ public final class HistoryStore {
         let condition = conditions.isEmpty ? "" : " WHERE " + conditions.joined(separator: " AND ")
         let suffix = limit.map { " LIMIT \($0)" } ?? ""
         var rows: [HistoryChat] = []
-        try statement("SELECT id,title,path,provider,model,created,updated,pinned,colour,tools,tool_permission FROM chats" + condition + " ORDER BY updated DESC, id" + suffix, words) { stmt in
+        try statement("SELECT id,title,path,provider,model,created,updated,pinned,colour,tools,tool_permission,theme,accent,answer_format FROM chats" + condition + " ORDER BY updated DESC, id" + suffix, words) { stmt in
             func text(_ i: Int32) -> String { sqlite3_column_text(stmt, i).map { String(cString: $0) } ?? "" }
             var status = sqlite3_step(stmt)
             while status == SQLITE_ROW {
                 guard let id = UUID(uuidString: text(0)) else { throw Failure() }
-                rows.append(.init(id: id, title: text(1), sessionPath: text(2), provider: text(3), modelID: text(4), created: Date(timeIntervalSince1970: sqlite3_column_double(stmt, 5)), updated: Date(timeIntervalSince1970: sqlite3_column_double(stmt, 6)), pinned: sqlite3_column_int(stmt, 7) != 0, colour: ChatColour(rawValue: text(8)), tools: ChatTools(enabled: sqlite3_column_int(stmt, 9) != 0, permission: ToolPermission(rawValue: text(10)) ?? .readOnly)))
+                rows.append(.init(id: id, title: text(1), sessionPath: text(2), provider: text(3), modelID: text(4), created: Date(timeIntervalSince1970: sqlite3_column_double(stmt, 5)), updated: Date(timeIntervalSince1970: sqlite3_column_double(stmt, 6)), pinned: sqlite3_column_int(stmt, 7) != 0, colour: ChatColour(rawValue: text(8)), tools: ChatTools(enabled: sqlite3_column_int(stmt, 9) != 0, permission: ToolPermission(rawValue: text(10)) ?? .readOnly), theme: ChatTheme(rawValue: text(11)), accent: sqlite3_column_text(stmt, 12).map { String(cString: $0) }, answerFormat: AnswerFormat(rawValue: text(13))))
                 status = sqlite3_step(stmt)
             }
             guard status == SQLITE_DONE else { throw Failure() }

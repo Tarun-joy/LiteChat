@@ -73,6 +73,43 @@ final class HistoryStoreTests: XCTestCase {
         XCTAssertEqual(try reopened.chat(new.id)?.tools, .init(enabled: true))
     }
 
+    func testMigratesVersionFourChatPreferencesAndPersistsAcrossFork() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let url = root.appending(path: "index.sqlite")
+        let id = UUID()
+        var db: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(url.path, &db), SQLITE_OK)
+        XCTAssertEqual(sqlite3_exec(db, """
+            CREATE TABLE chats (id TEXT PRIMARY KEY, title TEXT NOT NULL, path TEXT NOT NULL, provider TEXT NOT NULL, model TEXT NOT NULL, created REAL NOT NULL, updated REAL NOT NULL, pinned INTEGER NOT NULL DEFAULT 0, colour TEXT, renamed INTEGER NOT NULL DEFAULT 0, tools INTEGER NOT NULL DEFAULT 0, tool_permission TEXT NOT NULL DEFAULT 'readOnly');
+            INSERT INTO chats VALUES ('\(id.uuidString)', 'Manual title', '/saved', 'p', 'm', 100, 200, 1, 'green', 1, 1, 'readWrite');
+            PRAGMA user_version=4;
+            """, nil, nil, nil), SQLITE_OK)
+        sqlite3_close(db)
+        let store = try HistoryStore(url: url)
+        var row = try XCTUnwrap(store.chat(id))
+        XCTAssertNil(row.theme); XCTAssertNil(row.accent); XCTAssertNil(row.answerFormat)
+        try store.setAppearance(id, theme: .forest, accent: "123456")
+        try store.setAnswerFormat(id, format: .custom)
+        row.sessionPath = "/fork"
+        try store.save(row, messageTexts: ["body"])
+        let reopened = try HistoryStore(url: url)
+        let saved = try XCTUnwrap(reopened.chat(id))
+        XCTAssertEqual(saved.theme, .forest)
+        XCTAssertEqual(saved.accent, "123456")
+        XCTAssertEqual(saved.answerFormat, .custom)
+        XCTAssertEqual(saved.sessionPath, "/fork")
+        XCTAssertEqual(saved.tools, .init(enabled: true, permission: .readWrite))
+        try reopened.setAppearance(id, theme: nil, accent: nil)
+        XCTAssertNil(try store.chat(id)?.theme)
+        XCTAssertNil(try store.chat(id)?.accent)
+        XCTAssertEqual(try store.chat(id)?.answerFormat, .custom)
+        let new = HistoryChat(title: "New", sessionPath: "/new", provider: "p", modelID: "m", created: Date(timeIntervalSince1970: 100), updated: Date(timeIntervalSince1970: 200), theme: .rose, accent: "007AFF", answerFormat: .plain)
+        try store.save(new, messageTexts: ["new"])
+        XCTAssertEqual(try reopened.chat(new.id), new)
+    }
+
     func testRenameProtectsTitleFromStaleEngineSnapshots() throws {
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

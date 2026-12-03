@@ -24,6 +24,8 @@ struct ComposerView: View {
     let selectThinking: (String) -> Void
     var tools = ChatTools()
     var selectTools: (ChatTools) -> Void = { _ in }
+    var answerFormat: AnswerFormat = .piStyle
+    var selectAnswerFormat: (AnswerFormat) -> Void = { _ in }
     @Environment(\.chatColours) private var colours
     @State private var pickingFiles = false
     @State private var showModels = false
@@ -81,6 +83,16 @@ struct ComposerView: View {
                     } label: { Text(thinking.capitalized).foregroundStyle(colours.secondary) }
                         .menuStyle(.borderlessButton).fixedSize().disabled(!canChange || thinkingLevels.count <= 1)
                 }
+                Menu {
+                    ForEach(AnswerFormat.allCases) { format in
+                        Button { selectAnswerFormat(format) } label: {
+                            if format == answerFormat { Label(format.rawValue, systemImage: "checkmark") }
+                            else { Text(format.rawValue) }
+                        }
+                    }
+                } label: { Text(answerFormat.rawValue).foregroundStyle(colours.secondary) }
+                    .menuStyle(.borderlessButton).fixedSize().disabled(!canChange)
+                    .accessibilityLabel("Answer Format").help("Answer Format")
             }.font(.system(size: 12)).padding(.trailing, 5)
         }
         .fileImporter(isPresented: $pickingFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in

@@ -18,6 +18,8 @@ public final class ChatViewModel {
     public var historySections: HistorySections { HistorySections(chats: history) }
     public private(set) var currentChat: HistoryChat?
     public private(set) var tools = ChatTools()
+    public private(set) var draftAnswerFormat: AnswerFormat?
+    public var answerFormatOverride: AnswerFormat? { currentChat?.answerFormat ?? draftAnswerFormat }
     public private(set) var attachments: [ChatAttachment] = []
     public var notice: String?
     public private(set) var messages: [ChatMessage] = []
@@ -65,14 +67,14 @@ public final class ChatViewModel {
         defer { if lifetime == token { isChangingModel = false } }
         do {
             refreshHistory()
-            try await connect(lifetime: token)
+            try await connect(lifetime: token, answerFormat: answerFormatOverride)
         } catch { if lifetime == token { addError(error.localizedDescription) } }
     }
 
-    private func connect(lifetime token: UUID, tools: ChatTools? = nil, sessionPath: String? = nil) async throws {
+    private func connect(lifetime token: UUID, tools: ChatTools? = nil, sessionPath: String? = nil, answerFormat: AnswerFormat?) async throws {
         let settings = ChatSettings(defaults: defaults)
         if let sessionPath, !isPrivatePath(sessionPath) { throw EngineError.invalidResponse }
-        try await engine.start(systemPrompt: settings.systemPrompt, appendSystemPrompt: settings.appendSystemPrompt,
+        try await engine.start(systemPrompt: settings.systemPrompt, appendSystemPrompt: settings.appendSystemPrompt(for: answerFormat),
                                tools: tools ?? self.tools, sessionPath: sessionPath)
         guard lifetime == token else { return }
         let events = engine.events
@@ -90,8 +92,23 @@ public final class ChatViewModel {
     /// Apply system-prompt and answer-format changes only when no turn or session command is outstanding.
     public func applySystemPromptIfIdle() async {
         let settings = ChatSettings(defaults: defaults)
-        guard canChange, !inputLocked, settings.systemPrompt != engine.systemPrompt || settings.appendSystemPrompt != engine.appendSystemPrompt else { return }
+        guard canChange, !inputLocked, settings.systemPrompt != engine.systemPrompt || settings.appendSystemPrompt(for: answerFormatOverride) != engine.appendSystemPrompt else { return }
         await restoreAfterRestart()
+    }
+
+    public func setAppearance(theme: ChatTheme?, accent: String?) {
+        guard let id = currentChat?.id else { return }
+        do { try store.setAppearance(id, theme: theme, accent: accent); refreshHistory() }
+        catch { notice = error.localizedDescription }
+    }
+
+    public func selectAnswerFormat(_ format: AnswerFormat) async {
+        guard canChange, !inputLocked else { return }
+        do {
+            if let id = currentChat?.id { try store.setAnswerFormat(id, format: format); refreshHistory() }
+            else { draftAnswerFormat = format }
+            await applySystemPromptIfIdle()
+        } catch { notice = error.localizedDescription }
     }
 
     public func setTools(_ tools: ChatTools) async {
@@ -124,7 +141,7 @@ public final class ChatViewModel {
         defer { if lifetime == token { isChangingModel = false } }
         disconnect()
         do {
-            try await connect(lifetime: token, sessionPath: tools.enabled ? saved?.sessionPath : nil)
+            try await connect(lifetime: token, sessionPath: tools.enabled ? saved?.sessionPath : nil, answerFormat: answerFormatOverride)
             guard lifetime == token else { return }
             if let saved, !tools.enabled {
                 try await switchCommand("switch_session", fields: ["sessionPath": .string(saved.sessionPath)])
@@ -180,6 +197,7 @@ public final class ChatViewModel {
         messages = []
         registry.releaseAll(by: windowID)
         currentChat = nil
+        draftAnswerFormat = nil
         tools = ChatTools()
         attachments = []
         draft = ""
@@ -214,17 +232,18 @@ public final class ChatViewModel {
         isChangingModel = true
         defer { if lifetime == token { isChangingModel = false } }
         // Pi's new_session inherits the active session's cwd, which can be '/' in old lean chats.
-        let restart = tools.enabled || (currentChat.map { (try? engine.needsWorkspaceFork($0.sessionPath)) == true } ?? false)
+        let settings = ChatSettings(defaults: defaults)
+        let restart = tools.enabled || settings.systemPrompt != engine.systemPrompt || settings.appendSystemPrompt != engine.appendSystemPrompt || (currentChat.map { (try? engine.needsWorkspaceFork($0.sessionPath)) == true } ?? false)
         do {
             if restart {
                 disconnect()
-                try await connect(lifetime: token, tools: ChatTools())
+                try await connect(lifetime: token, tools: ChatTools(), answerFormat: nil)
             } else {
                 try await switchCommand("new_session", fields: [:])
             }
             guard lifetime == token else { return false }
             registry.releaseAll(by: windowID)
-            currentChat = nil; messages = []; tools = ChatTools()
+            currentChat = nil; messages = []; tools = ChatTools(); draftAnswerFormat = nil
             if !preserveInput { draft = ""; attachments = [] }
             try await applyDefault(lifetime: token)
             return lifetime == token
@@ -276,15 +295,16 @@ public final class ChatViewModel {
         }
         do {
             guard let chat = try store.chat(requested.id), isPrivatePath(chat.sessionPath) else { throw EngineError.invalidResponse }
-            if tools.enabled || chat.tools.enabled {
+            let settings = ChatSettings(defaults: defaults)
+            if tools.enabled || chat.tools.enabled || settings.systemPrompt != engine.systemPrompt || settings.appendSystemPrompt(for: chat.answerFormat) != engine.appendSystemPrompt {
                 disconnect()
-                try await connect(lifetime: token, tools: chat.tools, sessionPath: chat.tools.enabled ? chat.sessionPath : nil)
+                try await connect(lifetime: token, tools: chat.tools, sessionPath: chat.tools.enabled ? chat.sessionPath : nil, answerFormat: chat.answerFormat)
                 guard lifetime == token else { return false }
             }
             if !chat.tools.enabled { try await switchCommand("switch_session", fields: ["sessionPath": .string(chat.sessionPath)]) }
             guard lifetime == token else { return false }
             if let previous = currentChat { registry.release(previous.id, by: windowID) }
-            currentChat = chat; tools = chat.tools; messages = []; draft = ""; attachments = []; selectedModel = nil
+            currentChat = chat; tools = chat.tools; draftAnswerFormat = nil; messages = []; draft = ""; attachments = []; selectedModel = nil
             do {
                 guard let model = models.first(where: { $0.provider == chat.provider && $0.modelID == chat.modelID }) else { throw EngineError.commandFailed("The saved model is no longer available. Choose another model.") }
                 try await applyModel(model, lifetime: token)
@@ -390,6 +410,9 @@ public final class ChatViewModel {
     }
 
     @discardableResult private func prompt(_ text: String, images: [JSONValue]) async -> Bool {
+        if currentChat == nil, draftAnswerFormat == nil {
+            draftAnswerFormat = ChatSettings(defaults: defaults).answerFormat
+        }
         messages.append(.init(role: .user, text: text, images: images))
         let id = UUID()
         turn = id
@@ -534,7 +557,7 @@ public final class ChatViewModel {
         guard let model = selectedModel, isPrivatePath(path) else { return }
         let first = messages.first { $0.role == .user }
         guard first != nil || (allowEmpty && currentChat != nil) else { return }
-        var chat = currentChat ?? HistoryChat(title: "New Chat", sessionPath: path, provider: model.provider, modelID: model.modelID, tools: tools)
+        var chat = currentChat ?? HistoryChat(title: "New Chat", sessionPath: path, provider: model.provider, modelID: model.modelID, tools: tools, answerFormat: ChatSettings(defaults: defaults).effectiveAnswerFormat(draftAnswerFormat))
         if let first { chat.title = ChatTitle.from(firstUserMessage: first.text) }
         chat.sessionPath = path; chat.provider = model.provider; chat.modelID = model.modelID; chat.updated = Date()
         var texts = messages.filter { $0.role != .error }.map(\.text)
@@ -544,6 +567,7 @@ public final class ChatViewModel {
         try store.save(chat, messageTexts: texts)
         registry.claim(chat.id, by: windowID)
         currentChat = chat
+        draftAnswerFormat = nil
         refreshHistory()
     }
 

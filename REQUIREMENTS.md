@@ -72,6 +72,10 @@ installation on the same Mac and uses the Pi login for model access.
 - LiteChat has its own small theme picker in settings. It does not read Pi theme files.
 - System follows macOS; Light and Dark retain their original fixed appearances. Six named themes are also available: Ember, Paper, Midnight, Forest, Sand and Rose. Each has a fixed light or dark palette with AA text contrast. Theme selection persists.
 - Each theme has a default accent colour. An accent colour setting overrides it.
+- Each saved chat can override the app theme and accent independently through its
+  header gear (`Chat Appearance`); new chats start without overrides. `Use App Default`
+  clears both. The main window sidebar retains app appearance; pop-outs use chat
+  appearance throughout. Overrides persist in the history index across edits and forks.
 
 ### Engine
 
@@ -152,6 +156,12 @@ The look and feel follow the Claude macOS app. The design brief is `DESIGN.md`.
   - `Custom`: the user's own text, edited in Settings.
 - The default is `My Pi style`. If the file is missing, LiteChat uses `Plain` and shows
   a short note in Settings.
+- The composer has an Answer Format menu after thinking level in main and pop-out
+  windows. New chats start with the Settings default; their selected format is saved
+  with the first message in the history index and survives forks. Existing chats
+  migrated without a format follow Settings until a format is chosen. Changing a
+  chat format does not change Settings. Quick bar has no format selector: new chats
+  use Settings, continued chats retain their format.
 - A change applies when no answer is running, like a system prompt change.
 - A tree answer shows inside one block (a rounded card) with its own `Copy` button.
 - The block hides the root line when it is `Answer`, because the block already is the

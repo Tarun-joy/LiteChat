@@ -71,7 +71,11 @@ public enum HotKeyKey: String, CaseIterable, Identifiable, Sendable {
     public var customAnswerPrompt: String { didSet { defaults.set(customAnswerPrompt, forKey: "customAnswerPrompt") } }
     public var colourTreeAnswers: Bool { didSet { defaults.set(colourTreeAnswers, forKey: "colourTreeAnswers") } }
     public var colourPreset: TreeColourPreset { didSet { defaults.set(colourPreset.rawValue, forKey: "colourPreset") } }
-    public var appendSystemPrompt: AppendSystemPrompt { answerFormat.appendPrompt(customText: customAnswerPrompt) }
+    public var appendSystemPrompt: AppendSystemPrompt { appendSystemPrompt(for: nil) }
+    public func effectiveAnswerFormat(_ override: AnswerFormat?) -> AnswerFormat { override ?? answerFormat }
+    public func appendSystemPrompt(for override: AnswerFormat?) -> AppendSystemPrompt {
+        effectiveAnswerFormat(override).appendPrompt(customText: customAnswerPrompt)
+    }
     public var theme: ChatTheme { didSet { defaults.set(theme.rawValue, forKey: "theme") } }
     public var accent: String? { didSet { defaults.set(accent, forKey: "accent") } }
     public var hotKeyModifier: HotKeyModifier { didSet { defaults.set(hotKeyModifier.rawValue, forKey: "hotKeyModifier") } }

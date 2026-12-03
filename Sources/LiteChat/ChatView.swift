@@ -8,14 +8,22 @@ struct MainChatLayout<Sidebar: View, Conversation: View>: View {
     var search: Binding<String> = .constant("")
     var editingTitle: Binding<Bool> = .constant(false)
     var rename: ((String) -> Void)? = nil
+    var appearance: AppearanceMenuButton? = nil
     @ViewBuilder let sidebar: Sidebar
     @ViewBuilder let conversation: Conversation
     @State private var visibility: NavigationSplitViewVisibility = .all
     @State private var sizing = MainSplitSizing()
     @FocusState private var searchFocused: Bool
-    @Environment(\.chatColours) private var colours
+    @Environment(\.chatColours) private var appColours
+    @Environment(\.colorScheme) private var appScheme
+    @State private var systemDark = NSApplication.shared.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
 
     var body: some View {
+        let theme = appearance?.chat?.theme ?? appColours.theme
+        let accent = appearance?.chat?.accent.flatMap { UInt32($0, radix: 16) }.map(ChatColours.rgb) ?? appColours.overrideAccent
+        let dark = theme.fixedDark ?? (appearance?.chat?.theme == .system ? systemDark : appScheme == .dark)
+        let colours = ChatColours(dark: dark, theme: theme, overrideAccent: accent)
+        let detailScheme: ColorScheme = dark ? .dark : .light
         NavigationSplitView(columnVisibility: $visibility) {
             sidebar.navigationSplitViewColumnWidth(260)
                 .toolbar(removing: .sidebarToggle)
@@ -43,17 +51,28 @@ struct MainChatLayout<Sidebar: View, Conversation: View>: View {
                         ToolbarItem(placement: .primaryAction) { copyLinkButton(copyLink) }
                     }
                 }
+                if let appearance {
+                    if #available(macOS 26, *) {
+                        ToolbarItem(placement: .primaryAction) { appearance.frame(width: 24, height: 24) }
+                            .sharedBackgroundVisibility(.hidden)
+                    } else {
+                        ToolbarItem(placement: .primaryAction) { appearance.frame(width: 24, height: 24) }
+                    }
+                }
             }
+            .environment(\.chatTheme, theme)
+            .environment(\.chatAccent, accent)
+            .environment(\.colorScheme, detailScheme)
         }
         .toolbar {
             if #available(macOS 26, *) {
                 ToolbarItem(placement: .navigation) { sidebarToggle }
                     .sharedBackgroundVisibility(.hidden)
-                ToolbarItem(placement: .navigation) { titleControl }
+                ToolbarItem(placement: .navigation) { titleControl.environment(\.colorScheme, detailScheme) }
                     .sharedBackgroundVisibility(.hidden)
             } else {
                 ToolbarItem(placement: .navigation) { sidebarToggle }
-                ToolbarItem(placement: .navigation) { titleControl }
+                ToolbarItem(placement: .navigation) { titleControl.environment(\.colorScheme, detailScheme) }
             }
         }
         .searchable(text: search, placement: .sidebar, prompt: "Search")
@@ -71,6 +90,9 @@ struct MainChatLayout<Sidebar: View, Conversation: View>: View {
             if value != .detailOnly, !sizing.makeRoomForSidebar() { visibility = .detailOnly }
         }
         .background(MainWindowReader { sizing.window = $0 })
+        .onReceive(NSApplication.shared.publisher(for: \.effectiveAppearance)) { appearance in
+            systemDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        }
     }
 
     private var sidebarToggle: some View {
@@ -121,7 +143,12 @@ struct ChatView: View {
     @State private var editingTitle = false
 
     var body: some View {
-        MainChatLayout(title: chat.currentChat?.title, copyLink: chat.currentChat.map { row in { copyToPasteboard(row.sessionPath) } }, search: $chat.search, editingTitle: $editingTitle, rename: chat.currentChat.map { row in { rename(row.id, $0) } }) {
+        MainChatLayout(title: chat.currentChat?.title, copyLink: chat.currentChat.map { row in { copyToPasteboard(row.sessionPath) } }, search: $chat.search, editingTitle: $editingTitle, rename: chat.currentChat.map { row in { rename(row.id, $0) } }, appearance: chat.currentChat.map { row in
+            AppearanceMenuButton(settings: settings, dark: NSApplication.shared.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua, chat: row, changeChat: { theme, accent in
+                chat.setAppearance(theme: theme, accent: accent)
+                historyChanged()
+            })
+        }) {
             HistorySidebar(settings: settings, sections: chat.historySections, selectedID: chat.currentChat?.id, search: $chat.search,
                            canChange: chat.canChange && !chat.inputLocked, newChat: { Task { await chat.newChat() } },
                            openChat: { row in if let openHistory { openHistory(row) } else { Task { await chat.openChat(row) } } },
@@ -132,7 +159,7 @@ struct ChatView: View {
                                return renamePopOut?(row.id) ?? false
                            })
         } conversation: {
-            ChatConversation(chat: chat, icons: icons)
+            ChatConversation(chat: chat, settings: settings, icons: icons)
         }
         .onChange(of: chat.currentChat?.id) { editingTitle = false }
         .alert("LiteChat", isPresented: Binding(get: { chat.notice != nil }, set: { if !$0 { chat.notice = nil } })) {
@@ -147,6 +174,7 @@ struct ChatView: View {
 
 struct ChatConversation: View {
     @Bindable var chat: ChatViewModel
+    let settings: ChatSettings
     let icons: URL?
     var body: some View {
         if chat.restorationFailed {
@@ -173,7 +201,9 @@ struct ChatConversation: View {
                              }, removeAttachment: chat.removeAttachment,
                              selectModel: { model in Task { await chat.selectModel(model) } },
                              selectThinking: { level in Task { await chat.selectThinking(level) } },
-                             tools: chat.tools, selectTools: { choice in Task { await chat.setTools(choice) } })
+                             tools: chat.tools, selectTools: { choice in Task { await chat.setTools(choice) } },
+                             answerFormat: settings.effectiveAnswerFormat(chat.answerFormatOverride),
+                             selectAnswerFormat: { format in Task { await chat.selectAnswerFormat(format) } })
                     .disabled(!chat.canEditInput)
             }
         }

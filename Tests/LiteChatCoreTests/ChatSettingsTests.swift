@@ -46,6 +46,23 @@ final class ChatSettingsTests: XCTestCase {
         }
     }
 
+    @MainActor func testEffectiveAnswerFormatUsesChatOverrideOrDefault() throws {
+        let suite = "LiteChatFormatResolution.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = ChatSettings(defaults: defaults)
+        settings.answerFormat = .custom
+        settings.customAnswerPrompt = "Use headings."
+        XCTAssertEqual(settings.effectiveAnswerFormat(nil), .custom)
+        XCTAssertEqual(settings.effectiveAnswerFormat(.plain), .plain)
+        XCTAssertEqual(settings.appendSystemPrompt(for: .plain), .plain)
+        XCTAssertEqual(settings.appendSystemPrompt(for: nil).argument, "Use headings.")
+        settings.answerFormat = .plain
+        XCTAssertEqual(settings.effectiveAnswerFormat(nil), .plain)
+        XCTAssertEqual(settings.appendSystemPrompt(for: .custom).argument, "Use headings.")
+        XCTAssertEqual(settings.effectiveAnswerFormat(.piStyle), .piStyle)
+    }
+
     func testAppendSystemPromptChoice() throws {
         let home = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: home) }

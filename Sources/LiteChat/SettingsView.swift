@@ -46,14 +46,17 @@ struct SidebarSettingsMenu: View {
 struct AppearanceMenuButton: NSViewRepresentable {
     let settings: ChatSettings
     let dark: Bool
-    let openSettings: () -> Void
+    var openSettings: () -> Void = {}
+    var chat: HistoryChat? = nil
+    var changeChat: (ChatTheme?, String?) -> Void = { _, _ in }
+    private var label: String { chat == nil ? "Settings" : "Chat Appearance" }
     func makeCoordinator() -> Coordinator { Coordinator(self) }
     func makeNSView(context: Context) -> NSButton {
-        let button = NSButton(image: NSImage(systemSymbolName: "gearshape", accessibilityDescription: "Settings")!, target: context.coordinator, action: #selector(Coordinator.show(_:)))
+        let button = NSButton(image: NSImage(systemSymbolName: "gearshape", accessibilityDescription: label)!, target: context.coordinator, action: #selector(Coordinator.show(_:)))
         button.isBordered = false
         button.contentTintColor = .secondaryLabelColor
-        button.toolTip = "Settings"
-        button.setAccessibilityLabel("Settings")
+        button.toolTip = label
+        button.setAccessibilityLabel(label)
         return button
     }
     func updateNSView(_ button: NSButton, context: Context) { context.coordinator.parent = self }
@@ -86,7 +89,7 @@ struct AppearanceMenuButton: NSViewRepresentable {
                 item.target = self; item.representedObject = theme.rawValue
                 item.image = AppearanceTile.theme(theme, side: 16)
                 item.toolTip = theme.rawValue
-                item.state = parent.settings.theme == theme ? .on : .off
+                item.state = (parent.chat == nil ? parent.settings.theme : parent.chat?.theme) == theme ? .on : .off
                 themeMenu.addItem(item)
             }
             themeItem.submenu = Self.holding(themeMenu)
@@ -99,19 +102,28 @@ struct AppearanceMenuButton: NSViewRepresentable {
             accentMenu.presentationStyle = .palette
             accentMenu.selectionMode = .selectOne
             var choices: [(String, String?)] = [("Default", nil)] + accents.map { ($0.0, Optional($0.1)) }
-            if let hex = parent.settings.accent, !accents.contains(where: { $0.1 == hex }) { choices.append(("Custom", hex)) }
+            let override = parent.chat == nil ? parent.settings.accent : parent.chat?.accent
+            if let hex = override ?? parent.settings.accent, !accents.contains(where: { $0.1 == hex }) { choices.append(("Custom", hex)) }
             for (name, hex) in choices {
                 let item = NSMenuItem(title: name, action: #selector(selectAccent(_:)), keyEquivalent: "")
                 item.target = self; item.representedObject = hex
-                let rgb = hex.flatMap { UInt32($0, radix: 16) } ?? ThemePalette.resolve(parent.settings.theme, systemDark: parent.dark).accent
+                let defaultAccent = parent.chat == nil ? nil : parent.settings.accent
+                let rgb = (hex ?? defaultAccent).flatMap { UInt32($0, radix: 16) } ?? ThemePalette.resolve(parent.chat?.theme ?? parent.settings.theme, systemDark: parent.dark).accent
                 item.image = AppearanceTile.image(background: rgb, side: 16)
                 item.toolTip = name
-                item.state = parent.settings.accent == hex ? .on : .off
+                item.state = override == hex ? .on : .off
                 accentMenu.addItem(item)
             }
             accentItem.submenu = Self.holding(accentMenu)
             menu.addItem(accentItem)
             menu.addItem(.separator())
+            if let chat = parent.chat {
+                let item = NSMenuItem(title: "Use App Default", action: #selector(resetChat), keyEquivalent: "")
+                item.target = self
+                item.state = chat.theme == nil && chat.accent == nil ? .on : .off
+                menu.addItem(item)
+                return menu
+            }
             // Nil target: the app delegate handles it through the responder chain.
             let updates = NSMenuItem(title: "Check for Updates…", action: #selector(AppDelegate.checkForUpdates(_:)), keyEquivalent: "")
             updates.image = NSImage(systemSymbolName: "arrow.triangle.2.circlepath", accessibilityDescription: nil)
@@ -124,9 +136,16 @@ struct AppearanceMenuButton: NSViewRepresentable {
         }
         @objc func show(_ sender: NSButton) { menu().popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height), in: sender) }
         @objc func selectTheme(_ item: NSMenuItem) {
-            if let name = item.representedObject as? String, let theme = ChatTheme(rawValue: name) { parent.settings.theme = theme }
+            guard let name = item.representedObject as? String, let theme = ChatTheme(rawValue: name) else { return }
+            if let chat = parent.chat { parent.changeChat(theme, chat.accent) }
+            else { parent.settings.theme = theme }
         }
-        @objc func selectAccent(_ item: NSMenuItem) { parent.settings.accent = item.representedObject as? String }
+        @objc func selectAccent(_ item: NSMenuItem) {
+            let accent = item.representedObject as? String
+            if let chat = parent.chat { parent.changeChat(chat.theme, accent) }
+            else { parent.settings.accent = accent }
+        }
+        @objc func resetChat() { parent.changeChat(nil, nil) }
         @objc func settings() { parent.openSettings() }
     }
 }

@@ -5,6 +5,7 @@ import LiteChatCore
 struct PopOutView: View {
     @Bindable var chat: ChatViewModel
     let initialChat: HistoryChat
+    let settings: ChatSettings
     let icons: URL?
     let restored: Bool
     let restoring: Bool
@@ -12,7 +13,7 @@ struct PopOutView: View {
     var body: some View {
         PopOutLayout {
             if restored && chat.currentChat?.id == initialChat.id {
-                ChatConversation(chat: chat, icons: icons)
+                ChatConversation(chat: chat, settings: settings, icons: icons)
             } else {
                 VStack(spacing: 12) {
                     if restoring { ProgressView("Opening chat…") }
@@ -135,7 +136,7 @@ private struct PopOutHost: View {
     var body: some View {
         let chat = controller.session.chat
         let row = chat.currentChat ?? controller.initialChat
-        PopOutView(chat: chat, initialChat: controller.initialChat, icons: icons, restored: controller.restored, restoring: controller.restoring, retry: { Task { _ = await controller.restore(); models(chat.models) } })
+        PopOutView(chat: chat, initialChat: controller.initialChat, settings: settings, icons: icons, restored: controller.restored, restoring: controller.restoring, retry: { Task { _ = await controller.restore(); models(chat.models) } })
             .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
             .toolbar {
                 if #available(macOS 26, *) {
@@ -144,15 +145,22 @@ private struct PopOutHost: View {
                     ToolbarSpacer(.flexible, placement: .primaryAction)
                     ToolbarItem(placement: .primaryAction) { copyLinkButton(row) }
                         .sharedBackgroundVisibility(.hidden)
+                    if let current = chat.currentChat {
+                        ToolbarItem(placement: .primaryAction) { appearanceButton(current) }
+                            .sharedBackgroundVisibility(.hidden)
+                    }
                     ToolbarItem(placement: .primaryAction) { pinButton }
                         .sharedBackgroundVisibility(.hidden)
                 } else {
                     ToolbarItem(placement: .principal) { titleControl(row) }
                     ToolbarItem(placement: .primaryAction) { copyLinkButton(row) }
+                    if let current = chat.currentChat {
+                        ToolbarItem(placement: .primaryAction) { appearanceButton(current) }
+                    }
                     ToolbarItem(placement: .primaryAction) { pinButton }
                 }
             }
-            .chatSettingsAppearance(settings)
+            .chatSettingsAppearance(settings, chat: row)
             .onChange(of: row.title) { controller.window.title = row.title }
             .onChange(of: controller.restored) { if controller.restored { models(chat.models) } }
             .onChange(of: chat.models) { if !chat.models.isEmpty { models(chat.models) } }
@@ -171,6 +179,14 @@ private struct PopOutHost: View {
         HeaderCopyLink(action: { copyToPasteboard(row.sessionPath) })
     }
 
+    private func appearanceButton(_ row: HistoryChat) -> some View {
+        AppearanceMenuButton(settings: settings, dark: NSApplication.shared.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua,
+                             chat: row, changeChat: { theme, accent in
+            controller.session.chat.setAppearance(theme: theme, accent: accent)
+            controller.historyDidChange()
+        }).frame(width: 24, height: 24)
+    }
+
     private var pinButton: some View {
         Button("Float on Top", systemImage: controller.floating ? "pin.fill" : "pin") {
             controller.floating.toggle()
@@ -179,8 +195,10 @@ private struct PopOutHost: View {
 }
 
 extension View {
-    func chatSettingsAppearance(_ settings: ChatSettings) -> some View {
-        preferredColorScheme(settings.colorScheme).environment(\.chatTheme, settings.theme).environment(\.chatAccent, settings.tint)
+    func chatSettingsAppearance(_ settings: ChatSettings, chat: HistoryChat? = nil) -> some View {
+        let theme = chat?.theme ?? settings.theme
+        let accent = chat?.accent.flatMap { UInt32($0, radix: 16) }.map(ChatColours.rgb) ?? settings.tint
+        return preferredColorScheme(theme.fixedDark.map { $0 ? .dark : .light }).environment(\.chatTheme, theme).environment(\.chatAccent, accent)
             .environment(\.treeAnswerStyle, TreeAnswerStyle(colourEnabled: settings.colourTreeAnswers, preset: TreeColourRules.resolve(settings.colourPreset)))
     }
     func applyPromptSettings(_ settings: ChatSettings, chat: ChatViewModel) -> some View {

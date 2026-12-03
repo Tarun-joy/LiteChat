@@ -182,6 +182,7 @@ final class SnapshotTests: XCTestCase {
             PopOutTitle(row: row, editing: .constant(false), rename: { _ in })
             Spacer()
             HeaderCopyLink(action: {})
+            AppearanceMenuButton(settings: settings, dark: true, chat: row).frame(width: 24, height: 24)
             Button("Float on Top", systemImage: "pin", action: {}).labelStyle(.iconOnly).buttonStyle(.plain)
         }.padding(12).environment(\.showTitleActions, true).chatAppearance().environment(\.colorScheme, .dark).frame(width: 520)
         try render(header, to: directory.appending(path: "popout-header.png"), scheme: .dark)
@@ -190,6 +191,7 @@ final class SnapshotTests: XCTestCase {
             InlineChatTitle(title: row.title, editing: .constant(false), rename: { _ in }).font(.system(size: 13, weight: .semibold))
             Spacer()
             HeaderCopyLink(action: {})
+            AppearanceMenuButton(settings: settings, dark: true, chat: row).frame(width: 24, height: 24)
         }.padding(12).environment(\.showTitleActions, true).chatAppearance().environment(\.colorScheme, .dark).frame(width: 720)
         try render(mainHeader, to: directory.appending(path: "main-header.png"), scheme: .dark)
         // Native tab chrome cannot be rendered by ImageRenderer; render the actual tab contents.

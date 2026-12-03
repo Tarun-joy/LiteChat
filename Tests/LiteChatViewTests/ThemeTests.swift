@@ -25,6 +25,49 @@ final class ThemeTests: XCTestCase {
         }
     }
 
+    @MainActor func testChatAppearanceMenuPalettesAndReset() throws {
+        let suite = "ChatAppearanceMenuTests.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = ChatSettings(defaults: defaults)
+        settings.theme = .paper; settings.accent = "34C759"
+        var row = HistoryChat(title: "Chat", sessionPath: "/saved", provider: "p", modelID: "m", theme: .forest, accent: "007AFF")
+        func coordinator() -> AppearanceMenuButton.Coordinator {
+            AppearanceMenuButton(settings: settings, dark: false, chat: row, changeChat: { theme, accent in
+                row.theme = theme; row.accent = accent
+            }).makeCoordinator()
+        }
+        let actions = coordinator()
+        let menu = actions.menu()
+        XCTAssertEqual(menu.items.map(\.title), ["Theme", "Accent Colour", "", "Use App Default"])
+        XCTAssertTrue(menu.items[2].isSeparatorItem)
+        XCTAssertEqual(menu.items[3].state, .off)
+        for item in menu.items.prefix(2) {
+            XCTAssertEqual(item.submenu?.items.count, 1)
+            let palette = try XCTUnwrap(item.submenu?.items.first?.submenu)
+            XCTAssertEqual(palette.presentationStyle, .palette)
+            XCTAssertEqual(palette.selectionMode, .selectOne)
+            XCTAssertTrue(palette.items.allSatisfy { $0.image?.isTemplate == false })
+        }
+        let theme = try XCTUnwrap(menu.items[0].submenu?.items.first?.submenu)
+        let accent = try XCTUnwrap(menu.items[1].submenu?.items.first?.submenu)
+        XCTAssertEqual(theme.items.filter { $0.state == .on }.map(\.title), ["Forest"])
+        XCTAssertEqual(accent.items.filter { $0.state == .on }.map(\.title), ["Blue"])
+        theme.performActionForItem(at: ChatTheme.allCases.firstIndex(of: .rose)!)
+        XCTAssertEqual(row.theme, .rose)
+        accent.performActionForItem(at: 0)
+        XCTAssertNil(row.accent)
+        menu.performActionForItem(at: 3)
+        XCTAssertNil(row.theme); XCTAssertNil(row.accent)
+        let resetActions = coordinator()
+        let reset = resetActions.menu()
+        XCTAssertEqual(reset.items[3].state, .on)
+        XCTAssertTrue(try XCTUnwrap(reset.items[0].submenu?.items.first?.submenu).items.allSatisfy { $0.state == .off })
+        XCTAssertEqual(reset.items[1].submenu?.items.first?.submenu?.item(withTitle: "Default")?.state, .on)
+        XCTAssertEqual(settings.theme, .paper)
+        XCTAssertEqual(settings.accent, "34C759")
+    }
+
     @MainActor func testNativeMenuImagesCarryOriginalColour() throws {
         let suite = "ThemeMenuTests.\(UUID())"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

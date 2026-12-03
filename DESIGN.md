@@ -103,7 +103,7 @@ Text and secondary text meet WCAG AA (4.5:1) on window and surface in all palett
   keeps labelled theme choices. `Settings…` opens
   the full Settings window. The menu shares its appearance values with Settings.
 - Colour submenu: `None`, `Yellow`, `Green`, `Blue`, `Pink`, `Purple`, `Grey`.
-- Header: chat title, icon-only `link` button with help `Copy Link`, in the unified toolbar without a bubble.
+- Header: chat title, icon-only `link` button with help `Copy Link`, and an icon-only `gearshape` button with help and accessibility label `Chat Appearance`, in the unified toolbar without a bubble. The gear is shown only for a saved chat. Its native menu shares the sidebar gear's Theme and Accent Colour palettes, followed by a divider and `Use App Default` (checked when neither value is overridden). The accent palette's Default clears the chat's accent override. Chat appearance changes the detail and composer, not the sidebar; in a pop-out it changes the whole window.
 - Chat titles default to the first non-empty line of the first user message, whitespace
   collapsed and trimmed, at most 60 characters including a truncation ellipsis. Hover the title to reveal a pencil; click it or double-click the title to edit inline. Return or click away saves, Esc cancels; whitespace-only titles are rejected. Rename from the row menu edits the open header or the row itself. Manual titles persist across message edits and regenerations.
 - Sidebar rows: system hover and selection styling. No vertical bar or strip.
@@ -139,8 +139,11 @@ Text and secondary text meet WCAG AA (4.5:1) on window and surface in all palett
   on macOS 15, and a short fade and scale transition. Clicking scrolls smoothly to the
   bottom and resumes following a streaming answer; scrolling up pauses following.
 - Under the composer, right side: provider icon, model name, thinking level (for
-  example `GPT-5.6 Luna` then `High`). Thinking level is hidden for models without
-  reasoning.
+  example `GPT-5.6 Luna` then `High`), then the native `Answer Format` menu (`Plain`,
+  `My Pi style`, `Custom`). Thinking level is hidden for models without reasoning.
+  Answer Format is disabled while an answer or session change is running. A new chat
+  starts with the Settings default, and its format is saved with the first message;
+  Custom uses the Settings text. Quick bar has no separate format control.
 - Model menu: search field placeholder `Search models`, sections by provider name.
 - Answer actions on hover: icons only, `doc.on.doc` and `arrow.clockwise` (last answer
   only for regenerate), with help `Copy` and `Regenerate`.
@@ -154,7 +157,7 @@ Text and secondary text meet WCAG AA (4.5:1) on window and surface in all palett
   before the first text, with a soft `text`-colour highlight sweeping left to right every
   1.4 s (static when Reduce Motion is on).
 - Pop-out window title bar: a small colour dot (8 pt) before the chat title, and a pin
-  toggle with help text `Float on Top`, with the icon-only Copy Link immediately left of the pin, all in the native traffic-light title bar row.
+  toggle with help text `Float on Top`, with the icon-only Copy Link and Chat Appearance gear left of the pin, all in the native traffic-light title bar row.
   Plain title and pin, with no glass capsule or bubble; the main title is plain too.
   No colour strip, tinted bar or second header row. The pop-out uses a native
   compact unified SwiftUI toolbar (`.unifiedCompact`, shorter than the main window's) on an
