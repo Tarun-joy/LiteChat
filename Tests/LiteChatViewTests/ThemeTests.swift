@@ -67,6 +67,7 @@ final class ThemeTests: XCTestCase {
     }
 
     @MainActor func testChatAppearanceMenuPalettesAndReset() throws {
+        _ = NSApplication.shared // NSMenu dispatch needs an application even when running this test alone.
         let suite = "ChatAppearanceMenuTests.\(UUID())"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -110,6 +111,7 @@ final class ThemeTests: XCTestCase {
     }
 
     @MainActor func testNativeMenuImagesCarryOriginalColour() throws {
+        _ = NSApplication.shared
         let suite = "ThemeMenuTests.\(UUID())"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
