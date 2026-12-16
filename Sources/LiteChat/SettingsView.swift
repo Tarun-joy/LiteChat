@@ -3,9 +3,6 @@ import AppKit
 import LiteChatCore
 
 extension ChatSettings {
-    var colorScheme: ColorScheme? {
-        theme.fixedDark.map { $0 ? .dark : .light }
-    }
     var tint: Color? {
         guard let accent, let rgb = UInt32(accent, radix: 16) else { return nil }
         return ChatColours.rgb(rgb)
@@ -62,11 +59,12 @@ struct AppearanceMenuButton: NSViewRepresentable {
     func updateNSView(_ button: NSButton, context: Context) { context.coordinator.parent = self }
 
     @MainActor final class Coordinator: NSObject {
+        private weak var owner: NSWindow?
         var parent: AppearanceMenuButton
         init(_ parent: AppearanceMenuButton) { self.parent = parent }
         private let accents = [("Orange", "D97757"), ("Blue", "007AFF"), ("Purple", "AF52DE"), ("Pink", "FF2D55"), ("Green", "34C759"), ("Graphite", "8E8E93")]
         /// AppKit draws a palette inline in its parent menu, so each palette sits one level
-        /// down: the top-level item opens a submenu whose only content is the tile row.
+        /// down. The theme browser sits below the built-in tile row.
         static func holding(_ palette: NSMenu) -> NSMenu {
             let container = NSMenu(title: palette.title)
             let holder = NSMenuItem(title: palette.title, action: nil, keyEquivalent: "")
@@ -84,7 +82,7 @@ struct AppearanceMenuButton: NSViewRepresentable {
             themeMenu.autoenablesItems = false
             themeMenu.presentationStyle = .palette
             themeMenu.selectionMode = .selectOne
-            for theme in ChatTheme.allCases {
+            for theme in ChatTheme.builtIns {
                 let item = NSMenuItem(title: theme.rawValue, action: #selector(selectTheme(_:)), keyEquivalent: "")
                 item.target = self; item.representedObject = theme.rawValue
                 item.image = AppearanceTile.theme(theme, side: 16)
@@ -92,7 +90,13 @@ struct AppearanceMenuButton: NSViewRepresentable {
                 item.state = (parent.chat == nil ? parent.settings.theme : parent.chat?.theme) == theme ? .on : .off
                 themeMenu.addItem(item)
             }
-            themeItem.submenu = Self.holding(themeMenu)
+            let holder = Self.holding(themeMenu)
+            let current = parent.chat?.theme ?? parent.settings.theme
+            let browse = NSMenuItem(title: "Browse Themes…", action: #selector(browseThemes), keyEquivalent: "")
+            browse.target = self
+            if current.isPi { browse.subtitle = current.name }
+            holder.addItem(browse)
+            themeItem.submenu = holder
             menu.addItem(themeItem)
 
             let accentItem = NSMenuItem(title: "Accent Colour", action: nil, keyEquivalent: "")
@@ -108,7 +112,7 @@ struct AppearanceMenuButton: NSViewRepresentable {
                 let item = NSMenuItem(title: name, action: #selector(selectAccent(_:)), keyEquivalent: "")
                 item.target = self; item.representedObject = hex
                 let defaultAccent = parent.chat == nil ? nil : parent.settings.accent
-                let rgb = (hex ?? defaultAccent).flatMap { UInt32($0, radix: 16) } ?? ThemePalette.resolve(parent.chat?.theme ?? parent.settings.theme, systemDark: parent.dark).accent
+                let rgb = (hex ?? defaultAccent).flatMap { UInt32($0, radix: 16) } ?? PiThemes.shared.palettes[current]?.accent ?? ThemePalette.resolve(current, systemDark: parent.dark).accent
                 item.image = AppearanceTile.image(background: rgb, side: 16)
                 item.toolTip = name
                 item.state = override == hex ? .on : .off
@@ -134,7 +138,30 @@ struct AppearanceMenuButton: NSViewRepresentable {
             menu.addItem(item)
             return menu
         }
-        @objc func show(_ sender: NSButton) { menu().popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height), in: sender) }
+        @objc func show(_ sender: NSButton) {
+            owner = sender.window
+            menu().popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height), in: sender)
+        }
+        @objc func browseThemes() {
+            guard let window = owner ?? NSApp.keyWindow else { return }
+            let source = parent
+            let sheet = NSWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: true)
+            sheet.isReleasedWhenClosed = false
+            let browser = ThemeBrowser(current: source.chat?.theme ?? source.settings.theme,
+                accent: (source.chat?.accent ?? source.settings.accent).flatMap { UInt32($0, radix: 16) },
+                systemDark: NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            ) { [weak sheet] choice in
+                guard let sheet else { return }
+                sheet.sheetParent?.endSheet(sheet)
+                guard let choice else { return }
+                if let chat = source.chat { source.changeChat(choice, chat.accent) }
+                else { source.settings.theme = choice }
+            }
+            let host = NSHostingController(rootView: browser)
+            sheet.contentViewController = host
+            sheet.setContentSize(host.view.fittingSize)
+            window.beginSheet(sheet)
+        }
         @objc func selectTheme(_ item: NSMenuItem) {
             guard let name = item.representedObject as? String, let theme = ChatTheme(rawValue: name) else { return }
             if let chat = parent.chat { parent.changeChat(theme, chat.accent) }
@@ -231,15 +258,27 @@ struct GeneralSettings: View {
 }
 
 struct AppearanceSettings: View {
+    @State private var browsing = false
     @Bindable var settings: ChatSettings
     @Environment(\.chatColours) private var colours
     var body: some View {
         VStack {
             VStack(spacing: 20) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Theme")
+                    HStack {
+                        Text("Theme")
+                        Spacer()
+                        Text(settings.theme.name).foregroundStyle(colours.secondary).lineLimit(1)
+                        Button("Browse Themes…") { browsing = true }
+                    }.sheet(isPresented: $browsing) {
+                        ThemeBrowser(current: settings.theme, accent: settings.accent.flatMap { UInt32($0, radix: 16) },
+                            systemDark: NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua) { choice in
+                            if let choice { settings.theme = choice }
+                            browsing = false
+                        }
+                    }
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: 3), spacing: 8) {
-                        ForEach(ChatTheme.allCases) { theme in
+                        ForEach(ChatTheme.builtIns) { theme in
                             Button { settings.theme = theme } label: {
                                 HStack(spacing: 5) {
                                     Image(nsImage: AppearanceTile.theme(theme))

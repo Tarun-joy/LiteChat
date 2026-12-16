@@ -108,6 +108,10 @@ final class HistoryStoreTests: XCTestCase {
         let new = HistoryChat(title: "New", sessionPath: "/new", provider: "p", modelID: "m", created: Date(timeIntervalSince1970: 100), updated: Date(timeIntervalSince1970: 200), theme: .rose, accent: "007AFF", answerFormat: .plain)
         try store.save(new, messageTexts: ["new"])
         XCTAssertEqual(try reopened.chat(new.id), new)
+        let imported = try XCTUnwrap(ChatTheme(rawValue: "pi:Forest"))
+        try store.setAppearance(new.id, theme: imported, accent: nil)
+        XCTAssertEqual(try reopened.chat(new.id)?.theme, imported)
+        XCTAssertNotEqual(imported, .forest)
     }
 
     func testRenameProtectsTitleFromStaleEngineSnapshots() throws {

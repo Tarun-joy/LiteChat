@@ -4,6 +4,47 @@ import XCTest
 @testable import LiteChatCore
 
 final class ThemeTests: XCTestCase {
+    @MainActor func testPiDiscoverySearchAndSafeFallbacks() throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        XCTAssertTrue(PiThemes.load(from: directory).isEmpty)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let file = directory.appending(path: "theme.json")
+        let json = ##"""
+        {"name":"morning-mist","vars":{"ink":"#242424","link":"#204080"},
+         "colors":{"text":"ink","accent":"link","muted":"#dddddd","selectedBg":"#e6ebfe"},
+         "export":{"pageBg":"#fafafa","cardBg":"#ffffff"}}
+        """##
+        try Data(json.utf8).write(to: file)
+        try Data("invalid".utf8).write(to: directory.appending(path: "bad.json"))
+        let catalog = PiThemes.load(from: directory)
+        let theme = try XCTUnwrap(ChatTheme(rawValue: "pi:morning-mist"))
+        XCTAssertEqual(ThemeBrowser.matches("Morning mist", in: ChatTheme.builtIns + Array(catalog.keys)), [theme])
+        let palette = try XCTUnwrap(catalog[theme])
+        XCTAssertFalse(palette.isDark)
+        XCTAssertEqual(palette.text, 0x242424)
+        XCTAssertEqual(palette.accent, 0x204080)
+        XCTAssertEqual(palette.selection, 0xe6ebfe)
+        XCTAssertLessThan(ThemePalette.luminance(palette.secondary), 0.18)
+        try Data(json.replacingOccurrences(of: "#242424", with: "ink").utf8).write(to: file)
+        XCTAssertTrue(PiThemes.load(from: directory).isEmpty)
+    }
+
+    func testInstalledPiThemes() throws {
+        guard let expected = ProcessInfo.processInfo.environment["LITECHAT_PI_THEME_COUNT"].flatMap(Int.init)
+        else { throw XCTSkip("Set LITECHAT_PI_THEME_COUNT to verify local Pi themes") }
+        let palettes = PiThemes.load()
+        XCTAssertEqual(palettes.count, expected)
+        for (theme, palette) in palettes {
+            for fg in [palette.text, palette.secondary, palette.accent, palette.danger] {
+                for bg in [palette.window, palette.surface] {
+                    let a = ThemePalette.luminance(fg), b = ThemePalette.luminance(bg)
+                    XCTAssertGreaterThanOrEqual((max(a, b) + 0.05) / (min(a, b) + 0.05), 4.5, theme.name)
+                }
+            }
+        }
+    }
+
     func testAllThemeTextMeetsAA() {
         func luminance(_ rgb: UInt32) -> Double {
             let components = [16, 8, 0].map { shift -> Double in
@@ -12,7 +53,7 @@ final class ThemeTests: XCTestCase {
             }
             return 0.2126 * components[0] + 0.7152 * components[1] + 0.0722 * components[2]
         }
-        for theme in ChatTheme.allCases {
+        for theme in ChatTheme.builtIns {
             for dark in [true, false] {
                 let p = ThemePalette.resolve(theme, systemDark: dark)
                 for foreground in [p.text, p.secondary] {
@@ -43,7 +84,7 @@ final class ThemeTests: XCTestCase {
         XCTAssertTrue(menu.items[2].isSeparatorItem)
         XCTAssertEqual(menu.items[3].state, .off)
         for item in menu.items.prefix(2) {
-            XCTAssertEqual(item.submenu?.items.count, 1)
+            XCTAssertEqual(item.submenu?.items.count, item.title == "Theme" ? 2 : 1)
             let palette = try XCTUnwrap(item.submenu?.items.first?.submenu)
             XCTAssertEqual(palette.presentationStyle, .palette)
             XCTAssertEqual(palette.selectionMode, .selectOne)
@@ -53,7 +94,7 @@ final class ThemeTests: XCTestCase {
         let accent = try XCTUnwrap(menu.items[1].submenu?.items.first?.submenu)
         XCTAssertEqual(theme.items.filter { $0.state == .on }.map(\.title), ["Forest"])
         XCTAssertEqual(accent.items.filter { $0.state == .on }.map(\.title), ["Blue"])
-        theme.performActionForItem(at: ChatTheme.allCases.firstIndex(of: .rose)!)
+        theme.performActionForItem(at: ChatTheme.builtIns.firstIndex(of: .rose)!)
         XCTAssertEqual(row.theme, .rose)
         accent.performActionForItem(at: 0)
         XCTAssertNil(row.accent)
@@ -84,8 +125,8 @@ final class ThemeTests: XCTestCase {
         XCTAssertNotNil(menu.items[1].image)
         XCTAssertTrue(menu.items[0].isEnabled)
         XCTAssertTrue(menu.items[1].isEnabled)
-        // Each top-level item opens a one-item submenu that holds the palette (shown inline there).
-        for item in menu.items.prefix(2) { XCTAssertEqual(item.submenu?.items.count, 1) }
+        XCTAssertEqual(menu.items[0].submenu?.items.last?.title, "Browse Themes…")
+        XCTAssertEqual(menu.items[1].submenu?.items.count, 1)
         let themeMenu = try XCTUnwrap(menu.items[0].submenu?.items.first?.submenu)
         let accentMenu = try XCTUnwrap(menu.items[1].submenu?.items.first?.submenu)
         for submenu in [themeMenu, accentMenu] {
@@ -93,7 +134,7 @@ final class ThemeTests: XCTestCase {
             XCTAssertEqual(submenu.selectionMode, .selectOne)
             for item in submenu.items { XCTAssertEqual(item.toolTip, item.title) }
         }
-        XCTAssertEqual(themeMenu.items.map(\.title), ChatTheme.allCases.map(\.rawValue))
+        XCTAssertEqual(themeMenu.items.map(\.title), ChatTheme.builtIns.map(\.rawValue))
         XCTAssertEqual(accentMenu.items.map(\.title), ["Default", "Orange", "Blue", "Purple", "Pink", "Green", "Graphite", "Custom"])
         XCTAssertNotNil(menu.items[3].image)
         XCTAssertNil(menu.items[3].target)
@@ -113,7 +154,7 @@ final class ThemeTests: XCTestCase {
             XCTAssertEqual(pixel.greenComponent, expected.greenComponent, accuracy: 0.02, file: file, line: line)
             XCTAssertEqual(pixel.blueComponent, expected.blueComponent, accuracy: 0.02, file: file, line: line)
         }
-        for theme in ChatTheme.allCases {
+        for theme in ChatTheme.builtIns {
             let item = try XCTUnwrap(themeMenu.item(withTitle: theme.rawValue))
             let image = try XCTUnwrap(item.image)
             XCTAssertFalse(image.isTemplate)
@@ -153,7 +194,7 @@ final class ThemeTests: XCTestCase {
             try assertPixel(tile, x: tile.pixelsWide * 3 / 4, y: tile.pixelsHigh * 3 / 4, rgb: rgb)
             XCTAssertEqual(item.state, name == "Custom" ? .on : .off)
         }
-        themeMenu.performActionForItem(at: ChatTheme.allCases.firstIndex(of: .forest)!)
+        themeMenu.performActionForItem(at: ChatTheme.builtIns.firstIndex(of: .forest)!)
         XCTAssertEqual(settings.theme, .forest)
         accentMenu.performActionForItem(at: 2)
         XCTAssertEqual(settings.accent, "007AFF")

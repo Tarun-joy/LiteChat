@@ -1,17 +1,30 @@
 import Foundation
 import Observation
 
-public enum ChatTheme: String, CaseIterable, Identifiable, Sendable {
-    case system = "System", light = "Light", dark = "Dark"
-    case ember = "Ember", paper = "Paper", midnight = "Midnight", forest = "Forest", sand = "Sand", rose = "Rose"
+/// Store only the identifier in defaults and SQLite, even if a Pi file is temporarily missing.
+public struct ChatTheme: RawRepresentable, Hashable, Identifiable, Sendable {
+    public let rawValue: String
+    public var id: Self { self }
+    private init(_ name: String) { rawValue = name }
+    public static let system = Self("System"), light = Self("Light"), dark = Self("Dark")
+    public static let ember = Self("Ember"), paper = Self("Paper"), midnight = Self("Midnight")
+    public static let forest = Self("Forest"), sand = Self("Sand"), rose = Self("Rose")
+    public static let builtIns: [Self] = [.system, .light, .dark, .ember, .paper, .midnight, .forest, .sand, .rose]
+
+    public init?(rawValue: String) {
+        self.init(rawValue)
+        guard Self.builtIns.contains(self) || (isPi && rawValue.count > 3) else { return nil }
+    }
+
+    public var isPi: Bool { rawValue.hasPrefix("pi:") }
+    public var name: String { isPi ? String(rawValue.dropFirst(3)) : rawValue }
     public var fixedDark: Bool? {
         switch self {
-        case .system: nil
         case .dark, .ember, .midnight, .forest: true
         case .light, .paper, .sand, .rose: false
+        default: nil
         }
     }
-    public var id: Self { self }
 }
 
 public enum AnswerFormat: String, CaseIterable, Identifiable, Sendable {

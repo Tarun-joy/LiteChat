@@ -73,7 +73,7 @@ struct PopOutTitle: View {
     init(session: WindowSession, chat: HistoryChat, placement: PopOutPlacement?, settings: ChatSettings, icons: URL?, changed: @escaping () -> Void, closed: @escaping () -> Void, historyChanged: @escaping () -> Void, models: @escaping ([ChatModel]) -> Void) {
         self.session = session; initialChat = chat; floating = placement?.floating ?? false
         self.changed = changed; self.closed = closed; self.historyChanged = historyChanged
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 640), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+        window = PopOutWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 640), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
         super.init()
         // Keep the titlebar non-transparent, matching the main window; a transparent titlebar drops the native scroll edge effect.
         window.title = chat.title; window.titleVisibility = .hidden
@@ -86,7 +86,7 @@ struct PopOutTitle: View {
         host.sceneBridgingOptions = [.toolbars]
         host.sizingOptions = [] // The window owns its initial, minimum and restored sizes.
         window.contentViewController = host
-        window.contentMinSize = NSSize(width: 360, height: 320)
+        window.contentMinSize = PopOutWindow.minimum
         window.setContentSize(NSSize(width: 520, height: 640))
         if let frame = placement?.frame, NSScreen.screens.contains(where: { $0.visibleFrame.intersects(frame) }) { window.setFrame(frame, display: false) }
         else { window.center() }
@@ -96,9 +96,7 @@ struct PopOutTitle: View {
     var placement: PopOutPlacement { .init(chatID: initialChat.id, frame: window.frame, floating: floating) }
     func show() {
         window.makeKeyAndOrderFront(nil)
-        // Hosting's first layout installs the toolbar and updates window sizing.
         window.contentView?.layoutSubtreeIfNeeded()
-        window.contentMinSize = NSSize(width: 360, height: 320)
     }
     func restore() async -> Bool {
         guard !isClosed else { return false }
@@ -125,6 +123,18 @@ struct PopOutTitle: View {
         placementSave?.cancel()
         isClosed = true; session.close(); closed()
         window.contentViewController = nil
+    }
+}
+
+/// The SwiftUI toolbar can reset AppKit's size constraints after layout.
+private final class PopOutWindow: NSWindow {
+    static let minimum = NSSize(width: 360, height: 320)
+    override var contentMinSize: NSSize {
+        get { super.contentMinSize }
+        set {
+            super.contentMinSize = NSSize(width: max(Self.minimum.width, newValue.width),
+                                          height: max(Self.minimum.height, newValue.height))
+        }
     }
 }
 
@@ -198,7 +208,9 @@ extension View {
     func chatSettingsAppearance(_ settings: ChatSettings, chat: HistoryChat? = nil) -> some View {
         let theme = chat?.theme ?? settings.theme
         let accent = chat?.accent.flatMap { UInt32($0, radix: 16) }.map(ChatColours.rgb) ?? settings.tint
-        return preferredColorScheme(theme.fixedDark.map { $0 ? .dark : .light }).environment(\.chatTheme, theme).environment(\.chatAccent, accent)
+        let palette = PiThemes.shared.palettes[theme]
+        return preferredColorScheme((palette?.isDark ?? theme.fixedDark).map { $0 ? .dark : .light })
+            .environment(\.chatTheme, theme).environment(\.chatAccent, accent).environment(\.piPalette, palette)
             .environment(\.treeAnswerStyle, TreeAnswerStyle(colourEnabled: settings.colourTreeAnswers, preset: TreeColourRules.resolve(settings.colourPreset)))
     }
     func applyPromptSettings(_ settings: ChatSettings, chat: ChatViewModel) -> some View {

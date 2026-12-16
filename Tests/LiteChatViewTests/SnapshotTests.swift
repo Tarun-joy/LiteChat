@@ -38,6 +38,9 @@ final class SnapshotTests: XCTestCase {
         let suite = "LiteChatSidebarSnapshot.\(UUID())"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite)); defer { defaults.removePersistentDomain(forName: suite) }
         let settings = ChatSettings(defaults: defaults)
+        let previewTheme = PiThemes.shared.palettes.keys.sorted { $0.name < $1.name }.first ?? .forest
+        try render(ThemeBrowser(current: previewTheme, accent: nil, systemDark: true, finish: { _ in }),
+                   to: directory.appending(path: "theme-browser.png"), scheme: .dark)
         let singleLeaf = [ChatMessage(role: .user, text: "How are you?"), ChatMessage(role: .assistant, text: "Answer\n└─ I'm doing **well**, thanks.")]
         for theme in [ChatTheme.dark, .light, .midnight, .forest, .sand] {
             let scheme: ColorScheme = theme.fixedDark == true ? .dark : .light

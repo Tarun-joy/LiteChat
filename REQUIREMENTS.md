@@ -69,7 +69,7 @@ installation on the same Mac and uses the Pi login for model access.
 
 ### Appearance
 
-- LiteChat has its own small theme picker in settings. It does not read Pi theme files.
+- The app and saved chats can browse and preview local Pi themes from `~/.pi/agent/themes/`. Refresh the list on launch and when opening the browser. Do not modify Pi files.
 - System follows macOS; Light and Dark retain their original fixed appearances. Six named themes are also available: Ember, Paper, Midnight, Forest, Sand and Rose. Each has a fixed light or dark palette with AA text contrast. Theme selection persists.
 - Each theme has a default accent colour. An accent colour setting overrides it.
 - Each saved chat can override the app theme and accent independently through its
@@ -276,7 +276,7 @@ test" below.
 
 ## Deferred
 
-- Custom themes that the user defines.
+- A theme editor inside LiteChat.
 - What a future provider without an icon shows. None exists today.
 - Models that only a Pi extension provides.
 - PDF and Office attachments.

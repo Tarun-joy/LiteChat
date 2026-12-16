@@ -1,4 +1,4 @@
-# LiteChat 1.1
+# LiteChat
 
 A native, tool-free macOS chat app using your local Pi installation. Requires an Apple Silicon Mac running macOS 15 or later.
 
@@ -17,6 +17,12 @@ With Xcode installed, use `make app` or `make dmg` in this repository. Open `dis
 - LiteChat checks for updates automatically on launch and daily. General settings can disable this; LiteChat → Check for Updates… checks manually. A downloaded update installs on Restart Now or the next quit if you choose Later.
 - Settings: General controls system prompt and answer format (My Pi style by default, reading `~/.pi/agent/APPEND_SYSTEM.md`; Plain or Custom also available). Appearance controls theme, accent and tree colours/preset. Shortcut changes Show Quick Bar.
 
+### Browse themes
+
+Open **Settings → Appearance → Browse Themes…** for the app, or **gear → Theme → Browse Themes…** in a saved chat. Search by name, select a theme to preview it, then choose **Apply Theme**. Cancel leaves your choice unchanged. Choose **Use App Default** in the chat gear menu to clear both overrides.
+
+LiteChat reads local JSON palettes from `~/.pi/agent/themes/` at launch and when you open the browser. It uses Pi’s hex colours and variable references, adjusts low-contrast text, and skips unsupported files. No theme files are bundled or uploaded. The nine built-in options work without Pi themes.
+
 Quitting stops all Pi processes and unregisters the hotkey. Chat files and the SQLite index live in `~/Library/Application Support/LiteChat/`. Existing 1.0 indexes migrate in place. Removing a chat from history leaves its session files intact. Diagnostic logs live in `~/Library/Logs/LiteChat/litechat.log`.
 
 ## Publish a release
@@ -25,4 +31,4 @@ From clean `main`, with GitHub CLI authenticated and push access, run `make rele
 
 ## Checks
 
-`make test` runs unit tests; `LITECHAT_LIVE=1 make test` also checks real Pi integration. `LITECHAT_SNAPSHOTS=1 swift test --filter SnapshotTests` renders sample views into `dist/snapshots`. `make run` builds and opens the app.
+`make test` runs unit tests. Set `LITECHAT_PI_THEME_COUNT` to the expected number of local Pi palettes to check discovery and contrast. `LITECHAT_LIVE=1 make test` also checks real Pi integration. `LITECHAT_SNAPSHOTS=1 swift test --filter SnapshotTests` renders sample views into `dist/snapshots`. `make run` builds and opens the app.

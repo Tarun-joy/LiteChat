@@ -40,7 +40,7 @@ final class ChatSettingsTests: XCTestCase {
         XCTAssertEqual(restored.colourPreset, .accessible)
         restored.accent = nil
         XCTAssertNil(ChatSettings(defaults: defaults).accent)
-        for theme in ChatTheme.allCases {
+        for theme in ChatTheme.builtIns + [try XCTUnwrap(ChatTheme(rawValue: "pi:morning-mist"))] {
             restored.theme = theme
             XCTAssertEqual(ChatSettings(defaults: defaults).theme, theme)
         }

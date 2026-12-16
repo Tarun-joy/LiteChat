@@ -1,7 +1,7 @@
 import SwiftUI
 import LiteChatCore
 
-struct ThemePalette {
+struct ThemePalette: Equatable, Sendable {
     let window: UInt32, surface: UInt32, border: UInt32, text: UInt32
     let secondary: UInt32, accent: UInt32, selection: UInt32, danger: UInt32
 
@@ -23,7 +23,8 @@ struct ChatColours {
     let dark: Bool
     var theme: ChatTheme = .system
     var overrideAccent: Color? = nil
-    var palette: ThemePalette { .resolve(theme, systemDark: dark) }
+    var piPalette: ThemePalette? = nil
+    var palette: ThemePalette { piPalette ?? .resolve(theme, systemDark: dark) }
     var window: Color { Self.rgb(palette.window) }
     var surface: Color { Self.rgb(palette.surface) }
     var border: Color { Self.rgb(palette.border) }
@@ -51,7 +52,11 @@ struct ChatColours {
 extension EnvironmentValues {
     @Entry var chatTheme: ChatTheme = .system
     @Entry var chatAccent: Color? = nil
-    var chatColours: ChatColours { ChatColours(dark: chatTheme.fixedDark ?? (colorScheme == .dark), theme: chatTheme, overrideAccent: chatAccent) }
+    @Entry var piPalette: ThemePalette? = nil
+    var chatColours: ChatColours {
+        ChatColours(dark: piPalette?.isDark ?? chatTheme.fixedDark ?? (colorScheme == .dark),
+                    theme: chatTheme, overrideAccent: chatAccent, piPalette: piPalette)
+    }
 }
 
 struct ChatAppearance: ViewModifier {

@@ -21,8 +21,9 @@ struct MainChatLayout<Sidebar: View, Conversation: View>: View {
     var body: some View {
         let theme = appearance?.chat?.theme ?? appColours.theme
         let accent = appearance?.chat?.accent.flatMap { UInt32($0, radix: 16) }.map(ChatColours.rgb) ?? appColours.overrideAccent
-        let dark = theme.fixedDark ?? (appearance?.chat?.theme == .system ? systemDark : appScheme == .dark)
-        let colours = ChatColours(dark: dark, theme: theme, overrideAccent: accent)
+        let palette = PiThemes.shared.palettes[theme]
+        let dark = palette?.isDark ?? theme.fixedDark ?? (appearance?.chat?.theme == .system ? systemDark : appScheme == .dark)
+        let colours = ChatColours(dark: dark, theme: theme, overrideAccent: accent, piPalette: palette)
         let detailScheme: ColorScheme = dark ? .dark : .light
         NavigationSplitView(columnVisibility: $visibility) {
             sidebar.navigationSplitViewColumnWidth(260)
@@ -61,6 +62,7 @@ struct MainChatLayout<Sidebar: View, Conversation: View>: View {
                 }
             }
             .environment(\.chatTheme, theme)
+            .environment(\.piPalette, palette)
             .environment(\.chatAccent, accent)
             .environment(\.colorScheme, detailScheme)
         }
