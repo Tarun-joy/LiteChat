@@ -95,12 +95,14 @@ Text and secondary text meet WCAG AA (4.5:1) on window and surface in all palett
   tiles without visible titles, single selection, and the current choice selected.
   AppKit draws a palette inline in its parent menu, so each palette is nested one level
   down: the top-level item opens a submenu that holds the palette.
-  Below the Theme palette, `Browse Themes…` opens a searchable list of built-in and
-  local Pi themes beside a live sample. Only `Apply Theme` changes the selection.
+  The Theme submenu shows Pi palettes below the built-in row, nine tiles per row.
+  Hover shows a sample in the same menu. A click applies the theme without a sheet.
+  Appearance settings include an inline search field and scrollable theme list.
   Each tile retains its title for accessibility and tooltip. Theme and accent choices
   use non-template rounded-square tiles (16 × 16 pt in the menu, 14 × 14 pt in
   Settings, 3 pt radius, one solid fill, no border, inner square or diagonal split).
-  Theme tiles use the theme's window colour (Light's window colour for System).
+  Built-in theme tiles use the theme's window colour (Light's window colour for System).
+  Pi tiles also show the accent along the bottom edge to distinguish similar backgrounds.
   Accent tiles use the accent colour (the current theme's accent for Default). Settings
   keeps labelled theme choices. `Settings…` opens
   the full Settings window. The menu shares its appearance values with Settings.

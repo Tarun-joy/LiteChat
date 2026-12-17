@@ -7,9 +7,13 @@ import Observation
     static let shared = PiThemes()
     private(set) var palettes = PiThemes.load()
 
-    func refresh() async {
-        let updated = await Task.detached(priority: .userInitiated) { Self.load() }.value
-        if !Task.isCancelled, updated != palettes { palettes = updated }
+    static func ordered(_ palettes: [ChatTheme: ThemePalette]) -> [ChatTheme] {
+        palettes.keys.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    func refresh() {
+        let updated = Self.load()
+        if updated != palettes { palettes = updated }
     }
 
     nonisolated static func load(from directory: URL = FileManager.default.homeDirectoryForCurrentUser

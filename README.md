@@ -19,9 +19,11 @@ With Xcode installed, use `make app` or `make dmg` in this repository. Open `dis
 
 ### Browse themes
 
-Open **Settings → Appearance → Browse Themes…** for the app, or **gear → Theme → Browse Themes…** in a saved chat. Search by name, select a theme to preview it, then choose **Apply Theme**. Cancel leaves your choice unchanged. Choose **Use App Default** in the chat gear menu to clear both overrides.
+Open **gear → Theme** in the sidebar or a saved chat. Built-in colours appear first, followed by Pi themes in alphabetical order. Hover for a preview, then click a tile to apply it. Close the menu without clicking to keep your current theme. **Use App Default** clears a chat’s theme and accent overrides.
 
-LiteChat reads local JSON palettes from `~/.pi/agent/themes/` at launch and when you open the browser. It uses Pi’s hex colours and variable references, adjusts low-contrast text, and skips unsupported files. No theme files are bundled or uploaded. The nine built-in options work without Pi themes.
+To find an app theme by name, search in **Settings → Appearance** and click a result.
+
+LiteChat reads local JSON palettes from `~/.pi/agent/themes/` at launch and when you open the gear menu or Appearance settings. It uses Pi’s hex colours and variable references, adjusts low-contrast text, and skips unsupported files. No theme files are bundled or uploaded. The nine built-in options work without Pi themes.
 
 Quitting stops all Pi processes and unregisters the hotkey. Chat files and the SQLite index live in `~/Library/Application Support/LiteChat/`. Existing 1.0 indexes migrate in place. Removing a chat from history leaves its session files intact. Diagnostic logs live in `~/Library/Logs/LiteChat/litechat.log`.
 

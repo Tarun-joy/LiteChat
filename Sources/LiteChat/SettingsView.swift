@@ -11,17 +11,24 @@ extension ChatSettings {
 
 /// Raster artwork, not a symbol configuration: native menus otherwise tint swatches.
 @MainActor enum AppearanceTile {
-    static func theme(_ theme: ChatTheme, side: CGFloat = 14) -> NSImage {
-        image(background: ThemePalette.resolve(theme, systemDark: false).window, side: side)
+    static func theme(_ theme: ChatTheme, side: CGFloat = 14, palette: ThemePalette? = nil) -> NSImage {
+        image(background: palette?.window ?? ThemePalette.resolve(theme, systemDark: false).window,
+              accent: palette?.accent, side: side)
     }
 
-    static func image(background: UInt32, side: CGFloat = 14) -> NSImage {
+    static func image(background: UInt32, accent: UInt32? = nil, side: CGFloat = 14) -> NSImage {
         let size = NSSize(width: side, height: side)
         let image = NSImage(size: size)
         image.lockFocus()
         let outline = NSBezierPath(roundedRect: NSRect(origin: .zero, size: size), xRadius: 3, yRadius: 3)
         NSColor(ChatColours.rgb(background)).setFill()
         outline.fill()
+        // Many Pi themes share nearly black backgrounds. Show the accent along the lower edge.
+        if let accent {
+            outline.addClip()
+            NSColor(ChatColours.rgb(accent)).setFill()
+            NSRect(x: 0, y: 0, width: side, height: side / 4).fill()
+        }
         image.unlockFocus()
         image.isTemplate = false
         return image
@@ -58,45 +65,70 @@ struct AppearanceMenuButton: NSViewRepresentable {
     }
     func updateNSView(_ button: NSButton, context: Context) { context.coordinator.parent = self }
 
-    @MainActor final class Coordinator: NSObject {
-        private weak var owner: NSWindow?
+    @MainActor final class Coordinator: NSObject, NSMenuDelegate {
+        private weak var preview: NSHostingView<ThemeSample>?
         var parent: AppearanceMenuButton
         init(_ parent: AppearanceMenuButton) { self.parent = parent }
         private let accents = [("Orange", "D97757"), ("Blue", "007AFF"), ("Purple", "AF52DE"), ("Pink", "FF2D55"), ("Green", "34C759"), ("Graphite", "8E8E93")]
         /// AppKit draws a palette inline in its parent menu, so each palette sits one level
-        /// down. The theme browser sits below the built-in tile row.
+        /// down. Each group of theme swatches gets its own inline row.
         static func holding(_ palette: NSMenu) -> NSMenu {
             let container = NSMenu(title: palette.title)
-            let holder = NSMenuItem(title: palette.title, action: nil, keyEquivalent: "")
-            holder.submenu = palette
-            container.addItem(holder)
+            append(palette, to: container)
             return container
         }
 
-        func menu() -> NSMenu {
+        private static func append(_ palette: NSMenu, to container: NSMenu) {
+            let holder = NSMenuItem(title: palette.title, action: nil, keyEquivalent: "")
+            holder.submenu = palette
+            container.addItem(holder)
+        }
+
+        private func themeRows(_ palettes: [ChatTheme: ThemePalette], current: ChatTheme) -> NSMenu {
+            let container = NSMenu(title: "Theme")
+            let selected = parent.chat == nil ? parent.settings.theme : parent.chat?.theme
+            let columns = ChatTheme.builtIns.count
+            let themes = ChatTheme.builtIns + PiThemes.ordered(palettes)
+            for start in stride(from: 0, to: themes.count, by: columns) {
+                if start == columns { container.addItem(.sectionHeader(title: "Pi Themes")) }
+                let row = NSMenu(title: start == 0 ? "Theme" : "Pi Themes")
+                row.autoenablesItems = false
+                row.presentationStyle = .palette
+                row.selectionMode = .selectOne
+                row.delegate = self
+                for theme in themes[start...].prefix(columns) {
+                    let item = NSMenuItem(title: theme.name, action: #selector(selectTheme(_:)), keyEquivalent: "")
+                    item.target = self
+                    item.representedObject = theme.rawValue
+                    item.image = AppearanceTile.theme(theme, side: 16, palette: palettes[theme])
+                    item.toolTip = theme.name
+                    item.state = theme == selected ? .on : .off
+                    row.addItem(item)
+                }
+                Self.append(row, to: container)
+            }
+            let sample = NSHostingView(rootView: ThemeSample(theme: current))
+            sample.frame = NSRect(x: 0, y: 0, width: 230, height: 44)
+            sample.autoresizingMask = [.width]
+            let footer = NSMenuItem()
+            footer.view = sample
+            container.addItem(footer)
+            preview = sample
+            return container
+        }
+
+        func menu(_ menu: NSMenu, willHighlight item: NSMenuItem?) {
+            let theme = (item?.representedObject as? String).flatMap(ChatTheme.init(rawValue:))
+            preview?.rootView = ThemeSample(theme: theme ?? parent.chat?.theme ?? parent.settings.theme)
+        }
+
+        func menu(palettes: [ChatTheme: ThemePalette] = PiThemes.shared.palettes) -> NSMenu {
             let menu = NSMenu()
             menu.autoenablesItems = false
             let themeItem = NSMenuItem(title: "Theme", action: nil, keyEquivalent: "")
             themeItem.image = NSImage(systemSymbolName: "circle.lefthalf.filled", accessibilityDescription: nil)
-            let themeMenu = NSMenu(title: "Theme")
-            themeMenu.autoenablesItems = false
-            themeMenu.presentationStyle = .palette
-            themeMenu.selectionMode = .selectOne
-            for theme in ChatTheme.builtIns {
-                let item = NSMenuItem(title: theme.rawValue, action: #selector(selectTheme(_:)), keyEquivalent: "")
-                item.target = self; item.representedObject = theme.rawValue
-                item.image = AppearanceTile.theme(theme, side: 16)
-                item.toolTip = theme.rawValue
-                item.state = (parent.chat == nil ? parent.settings.theme : parent.chat?.theme) == theme ? .on : .off
-                themeMenu.addItem(item)
-            }
-            let holder = Self.holding(themeMenu)
             let current = parent.chat?.theme ?? parent.settings.theme
-            let browse = NSMenuItem(title: "Browse Themes…", action: #selector(browseThemes), keyEquivalent: "")
-            browse.target = self
-            if current.isPi { browse.subtitle = current.name }
-            holder.addItem(browse)
-            themeItem.submenu = holder
+            themeItem.submenu = themeRows(palettes, current: current)
             menu.addItem(themeItem)
 
             let accentItem = NSMenuItem(title: "Accent Colour", action: nil, keyEquivalent: "")
@@ -112,7 +144,7 @@ struct AppearanceMenuButton: NSViewRepresentable {
                 let item = NSMenuItem(title: name, action: #selector(selectAccent(_:)), keyEquivalent: "")
                 item.target = self; item.representedObject = hex
                 let defaultAccent = parent.chat == nil ? nil : parent.settings.accent
-                let rgb = (hex ?? defaultAccent).flatMap { UInt32($0, radix: 16) } ?? PiThemes.shared.palettes[current]?.accent ?? ThemePalette.resolve(current, systemDark: parent.dark).accent
+                let rgb = (hex ?? defaultAccent).flatMap { UInt32($0, radix: 16) } ?? palettes[current]?.accent ?? ThemePalette.resolve(current, systemDark: parent.dark).accent
                 item.image = AppearanceTile.image(background: rgb, side: 16)
                 item.toolTip = name
                 item.state = override == hex ? .on : .off
@@ -139,28 +171,8 @@ struct AppearanceMenuButton: NSViewRepresentable {
             return menu
         }
         @objc func show(_ sender: NSButton) {
-            owner = sender.window
+            PiThemes.shared.refresh()
             menu().popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height), in: sender)
-        }
-        @objc func browseThemes() {
-            guard let window = owner ?? NSApp.keyWindow else { return }
-            let source = parent
-            let sheet = NSWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: true)
-            sheet.isReleasedWhenClosed = false
-            let browser = ThemeBrowser(current: source.chat?.theme ?? source.settings.theme,
-                accent: (source.chat?.accent ?? source.settings.accent).flatMap { UInt32($0, radix: 16) },
-                systemDark: NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-            ) { [weak sheet] choice in
-                guard let sheet else { return }
-                sheet.sheetParent?.endSheet(sheet)
-                guard let choice else { return }
-                if let chat = source.chat { source.changeChat(choice, chat.accent) }
-                else { source.settings.theme = choice }
-            }
-            let host = NSHostingController(rootView: browser)
-            sheet.contentViewController = host
-            sheet.setContentSize(host.view.fittingSize)
-            window.beginSheet(sheet)
         }
         @objc func selectTheme(_ item: NSMenuItem) {
             guard let name = item.representedObject as? String, let theme = ChatTheme(rawValue: name) else { return }
@@ -258,38 +270,12 @@ struct GeneralSettings: View {
 }
 
 struct AppearanceSettings: View {
-    @State private var browsing = false
     @Bindable var settings: ChatSettings
     @Environment(\.chatColours) private var colours
     var body: some View {
         VStack {
             VStack(spacing: 20) {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        Text("Theme")
-                        Spacer()
-                        Text(settings.theme.name).foregroundStyle(colours.secondary).lineLimit(1)
-                        Button("Browse Themes…") { browsing = true }
-                    }.sheet(isPresented: $browsing) {
-                        ThemeBrowser(current: settings.theme, accent: settings.accent.flatMap { UInt32($0, radix: 16) },
-                            systemDark: NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua) { choice in
-                            if let choice { settings.theme = choice }
-                            browsing = false
-                        }
-                    }
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: 3), spacing: 8) {
-                        ForEach(ChatTheme.builtIns) { theme in
-                            Button { settings.theme = theme } label: {
-                                HStack(spacing: 5) {
-                                    Image(nsImage: AppearanceTile.theme(theme))
-                                    Text(theme.rawValue)
-                                    Image(systemName: "checkmark").opacity(settings.theme == theme ? 1 : 0)
-                                }.frame(maxWidth: .infinity, alignment: .leading)
-                            }.buttonStyle(.plain)
-                                .accessibilityAddTraits(settings.theme == theme ? .isSelected : [])
-                        }
-                    }
-                }
+                ThemeBrowser(current: settings.theme) { settings.theme = $0 }
                 HStack {
                     Text("Accent Colour"); Spacer()
                     ColorPicker("Accent Colour", selection: Binding(get: { colours.accent }, set: { color in

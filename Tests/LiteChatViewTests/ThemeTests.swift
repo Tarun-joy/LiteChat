@@ -85,7 +85,6 @@ final class ThemeTests: XCTestCase {
         XCTAssertTrue(menu.items[2].isSeparatorItem)
         XCTAssertEqual(menu.items[3].state, .off)
         for item in menu.items.prefix(2) {
-            XCTAssertEqual(item.submenu?.items.count, item.title == "Theme" ? 2 : 1)
             let palette = try XCTUnwrap(item.submenu?.items.first?.submenu)
             XCTAssertEqual(palette.presentationStyle, .palette)
             XCTAssertEqual(palette.selectionMode, .selectOne)
@@ -110,6 +109,41 @@ final class ThemeTests: XCTestCase {
         XCTAssertEqual(settings.accent, "34C759")
     }
 
+    @MainActor func testInlinePiRowsPreserveChatAndAppScopes() throws {
+        _ = NSApplication.shared
+        let suite = "InlineThemeMenu.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = ChatSettings(defaults: defaults)
+        let themes = try (1...20).map { try XCTUnwrap(ChatTheme(rawValue: "pi:test-\($0)")) }
+        let palette = ThemePalette.resolve(.forest, systemDark: true)
+        let imported = Dictionary(uniqueKeysWithValues: themes.map { ($0, palette) })
+        let global = AppearanceMenuButton(settings: settings, dark: true).makeCoordinator()
+        func rows(_ actions: AppearanceMenuButton.Coordinator) throws -> [NSMenu] {
+            let root = actions.menu(palettes: imported)
+            let holder = try XCTUnwrap(root.item(withTitle: "Theme")?.submenu)
+            return holder.items.compactMap(\.submenu)
+        }
+        let palettes = try rows(global)
+        XCTAssertEqual(palettes.map { $0.items.count }, [9, 9, 9, 2])
+        let tiles = palettes.dropFirst().flatMap(\.items)
+        XCTAssertEqual(tiles.map(\.title), themes.map(\.name))
+        XCTAssertTrue(tiles.allSatisfy { $0.image?.isTemplate == false && $0.toolTip == $0.title })
+        try XCTUnwrap(palettes.last).performActionForItem(at: 1)
+        XCTAssertEqual(settings.theme, themes[19])
+
+        var chat = HistoryChat(title: "Chat", sessionPath: "/saved", provider: "p", modelID: "m", accent: "007AFF")
+        let local = AppearanceMenuButton(settings: settings, dark: true, chat: chat, changeChat: { theme, accent in
+            chat.theme = theme; chat.accent = accent
+        }).makeCoordinator()
+        let localRows = try rows(local)
+        localRows[2].performActionForItem(at: 0)
+        XCTAssertEqual(chat.theme, themes[9])
+        XCTAssertEqual(chat.accent, "007AFF")
+        XCTAssertEqual(settings.theme, themes[19])
+        XCTAssertEqual(try rows(global).flatMap(\.items).filter { $0.state == .on }.map(\.title), ["test-20"])
+    }
+
     @MainActor func testNativeMenuImagesCarryOriginalColour() throws {
         _ = NSApplication.shared
         let suite = "ThemeMenuTests.\(UUID())"
@@ -127,7 +161,7 @@ final class ThemeTests: XCTestCase {
         XCTAssertNotNil(menu.items[1].image)
         XCTAssertTrue(menu.items[0].isEnabled)
         XCTAssertTrue(menu.items[1].isEnabled)
-        XCTAssertEqual(menu.items[0].submenu?.items.last?.title, "Browse Themes…")
+        XCTAssertNil(menu.items[0].submenu?.item(withTitle: "Browse Themes…"))
         XCTAssertEqual(menu.items[1].submenu?.items.count, 1)
         let themeMenu = try XCTUnwrap(menu.items[0].submenu?.items.first?.submenu)
         let accentMenu = try XCTUnwrap(menu.items[1].submenu?.items.first?.submenu)

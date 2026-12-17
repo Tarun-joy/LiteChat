@@ -39,7 +39,7 @@ final class SnapshotTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite)); defer { defaults.removePersistentDomain(forName: suite) }
         let settings = ChatSettings(defaults: defaults)
         let previewTheme = PiThemes.shared.palettes.keys.sorted { $0.name < $1.name }.first ?? .forest
-        try render(ThemeBrowser(current: previewTheme, accent: nil, systemDark: true, finish: { _ in }),
+        try render(ThemeBrowser(current: previewTheme, choose: { _ in }).frame(width: 420),
                    to: directory.appending(path: "theme-browser.png"), scheme: .dark)
         let singleLeaf = [ChatMessage(role: .user, text: "How are you?"), ChatMessage(role: .assistant, text: "Answer\n└─ I'm doing **well**, thanks.")]
         for theme in [ChatTheme.dark, .light, .midnight, .forest, .sand] {
@@ -154,6 +154,49 @@ final class SnapshotTests: XCTestCase {
             let name = enabled ? "tree-colour-on.png" : "tree-colour-off.png"
             try render(layout.environment(\.treeAnswerStyle, TreeAnswerStyle(colourEnabled: enabled, preset: .semantic))
                 .environment(\.colorScheme, .dark).frame(width: 720, height: 720), to: directory.appending(path: name))
+        }
+    }
+
+    @MainActor func testNativeThemeMenuSnapshot() throws {
+        guard ProcessInfo.processInfo.environment["LITECHAT_MENU_SNAPSHOT"] == "1" else {
+            throw XCTSkip("Set LITECHAT_MENU_SNAPSHOT=1 to display and capture the native theme menu")
+        }
+        _ = NSApplication.shared
+        let suite = "LiteChatThemeSnapshot.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = ChatSettings(defaults: defaults)
+        let owner = AppearanceMenuButton(settings: settings, dark: true).makeCoordinator()
+        let root = owner.menu()
+        let menu = try XCTUnwrap(root.item(withTitle: "Theme")?.submenu)
+        root.item(withTitle: "Theme")?.submenu = nil
+        let preview = try XCTUnwrap(menu.items.last?.view)
+        let directory = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appending(path: "dist/snapshots")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        final class Capture: NSObject {
+            let body: () -> Void
+            init(_ body: @escaping () -> Void) { self.body = body }
+            @objc func fire(_ timer: Timer) { body() }
+        }
+        let capture = Capture {
+            defer { menu.cancelTracking() }
+            guard let view = preview.window?.contentView,
+                  let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
+                XCTFail("Theme menu did not present its preview"); return
+            }
+            view.cacheDisplay(in: view.bounds, to: bitmap)
+            do {
+                let image = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+                try image.write(to: directory.appending(path: "native-themes.png"))
+            } catch { XCTFail("Failed to capture theme menu: \(error)") }
+        }
+        let timer = Timer(timeInterval: 0.35, target: capture, selector: #selector(Capture.fire(_:)), userInfo: nil, repeats: false)
+        RunLoop.main.add(timer, forMode: .eventTracking)
+        defer { timer.invalidate() }
+        let screen = try XCTUnwrap(NSScreen.main).visibleFrame
+        withExtendedLifetime(owner) {
+            _ = menu.popUp(positioning: nil, at: NSPoint(x: screen.midX, y: screen.midY), in: nil)
         }
     }
 
