@@ -13,7 +13,7 @@ import LiteChatCore
                 }
                 CommandGroup(after: .newItem) {
                     Button("Open in New Window") { delegate.openCurrentInNewWindow() }
-                        .disabled((try? delegate.mainSession.get())?.chat.currentChat == nil)
+                        .disabled(!delegate.canOpenCurrentInNewWindow)
                 }
             }
         Settings {
@@ -25,7 +25,10 @@ import LiteChatCore
 }
 
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
-    private let dataDirectory = URL.applicationSupportDirectory.appending(path: "LiteChat", directoryHint: .isDirectory)
+    // Side-by-side preview builds must never attach to the installed app's sessions.
+    private static let isPreview = Bundle.main.bundleIdentifier == "dev.litechat.LiteChat.Cinema"
+    static let folder = isPreview ? "LiteChat Cinema" : "LiteChat"
+    private let dataDirectory = URL.applicationSupportDirectory.appending(path: AppDelegate.folder, directoryHint: .isDirectory)
     private let registry = WindowRegistry()
     private let persistence = PopOutPersistence()
     private var popOuts: [UUID: PopOutController] = [:]
@@ -33,7 +36,16 @@ import LiteChatCore
     private var terminating = false
     lazy var historyStore = Result { try HistoryStore(url: dataDirectory.appending(path: "index.sqlite")) }
     lazy var mainSession = historyStore.map { makeSession(store: $0) }
-    let settings = ChatSettings()
+    let settings: ChatSettings = {
+        if AppDelegate.isPreview {
+            let defaults = UserDefaults.standard
+            var preview = Cinema(.solar)
+            preview.isNativeSolar = true
+            defaults.register(defaults: ["theme": ChatTheme.midnight.rawValue,
+                                         "cinema": (try? JSONEncoder().encode(preview)) ?? Data()])
+        }
+        return ChatSettings()
+    }()
     lazy var updates = UpdateController(settings: settings)
     let icons = ProviderIcons.directory()
     @Observable @MainActor final class HotKeyStatus { var error: String? }
@@ -47,7 +59,7 @@ import LiteChatCore
     private let modelCache = ModelCache()
     var lastModels: [ChatModel] { modelCache.models }
     private func makeSession(store: HistoryStore) -> WindowSession {
-        WindowSession(configuration: .init(sessionDirectory: dataDirectory.appending(path: "sessions"), logFile: URL.libraryDirectory.appending(path: "Logs/LiteChat/litechat.log")), store: store, registry: registry)
+        WindowSession(configuration: .init(sessionDirectory: dataDirectory.appending(path: "sessions"), logFile: URL.libraryDirectory.appending(path: "Logs/\(Self.folder)/litechat.log")), store: store, registry: registry)
     }
     func cacheModels(_ models: [ChatModel]) { if !models.isEmpty { modelCache.models = models } }
     /// Responder-chain target for the gear menu and Settings "Check Now".
@@ -63,6 +75,7 @@ import LiteChatCore
         } }
     }
     func updateHotKey() {
+        guard !Self.isPreview else { return }
         hotKeyStatus.error = hotKey.register(modifier: settings.hotKeyModifier, key: settings.hotKeyKey)
         (try? mainSession.get())?.engine.logHotKeyRegistration(succeeded: hotKeyStatus.error == nil)
     }
@@ -91,9 +104,13 @@ import LiteChatCore
         guard !opening.contains(row.id), let main = try? mainSession.get() else { return }
         Task { await main.chat.openChat(row) }
     }
+    var canOpenCurrentInNewWindow: Bool {
+        guard let chat = try? mainSession.get().chat else { return false }
+        return chat.currentChat != nil && chat.canChange && !chat.inputLocked
+    }
     func openCurrentInNewWindow() {
         if let existing = popOuts.values.first(where: { $0.window.isKeyWindow }) { existing.show(); return }
-        if let main = try? mainSession.get(), let row = main.chat.currentChat { Task { await openPopOut(row) } }
+        if canOpenCurrentInNewWindow, let row = try? mainSession.get().chat.currentChat { Task { await openPopOut(row) } }
     }
     func openPopOut(_ row: HistoryChat, placement: PopOutPlacement? = nil) async {
         if let existing = popOuts[row.id] { existing.show(); return }

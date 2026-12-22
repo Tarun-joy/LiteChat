@@ -2,7 +2,7 @@ import Foundation
 import Observation
 
 /// Store only the identifier in defaults and SQLite, even if a Pi file is temporarily missing.
-public struct ChatTheme: RawRepresentable, Hashable, Identifiable, Sendable {
+public struct ChatTheme: RawRepresentable, Hashable, Identifiable, Codable, Sendable {
     public let rawValue: String
     public var id: Self { self }
     private init(_ name: String) { rawValue = name }
@@ -89,6 +89,35 @@ public enum HotKeyKey: String, CaseIterable, Identifiable, Sendable {
     public func appendSystemPrompt(for override: AnswerFormat?) -> AppendSystemPrompt {
         effectiveAnswerFormat(override).appendPrompt(customText: customAnswerPrompt)
     }
+    // Only committed choices reach defaults or history. A nil chat ID previews the app default.
+    public var cinema: Cinema {
+        didSet { defaults.set(try? JSONEncoder().encode(cinema), forKey: "cinema") }
+    }
+    public var favourites: [CinemaLook] {
+        didSet { defaults.set(try? JSONEncoder().encode(favourites), forKey: "cinemaFavourites") }
+    }
+
+    public enum AppearanceChoice { case theme(ChatTheme), accent(String?), look(CinemaLook) }
+    public var preview: (chatID: UUID?, choice: AppearanceChoice)?
+
+    public func appearance(for chat: HistoryChat?) -> CinemaLook {
+        var result = CinemaLook(theme: chat?.theme ?? theme, accent: chat?.accent ?? accent, cinema: chat?.cinema ?? cinema)
+        guard let preview, preview.chatID == nil || preview.chatID == chat?.id else { return result }
+        switch preview.choice {
+        case .look(let look):
+            if preview.chatID != nil { return look }
+            result.theme = chat?.theme ?? look.theme
+            result.accent = chat?.accent ?? look.accent
+            result.cinema = chat?.cinema ?? look.cinema
+        case .theme(let value):
+            if preview.chatID != nil || chat?.theme == nil { result.theme = value }
+        case .accent(let value):
+            if preview.chatID != nil { result.accent = value ?? accent }
+            else if chat?.accent == nil { result.accent = value }
+        }
+        return result
+    }
+
     public var theme: ChatTheme { didSet { defaults.set(theme.rawValue, forKey: "theme") } }
     public var accent: String? { didSet { defaults.set(accent, forKey: "accent") } }
     public var hotKeyModifier: HotKeyModifier { didSet { defaults.set(hotKeyModifier.rawValue, forKey: "hotKeyModifier") } }
@@ -104,6 +133,8 @@ public enum HotKeyKey: String, CaseIterable, Identifiable, Sendable {
         customAnswerPrompt = defaults.string(forKey: "customAnswerPrompt") ?? ""
         colourTreeAnswers = defaults.object(forKey: "colourTreeAnswers") as? Bool ?? true
         colourPreset = defaults.string(forKey: "colourPreset").flatMap(TreeColourPreset.init(rawValue:)) ?? .sameAsPi
+        cinema = defaults.data(forKey: "cinema").flatMap { try? JSONDecoder().decode(Cinema.self, from: $0) } ?? Cinema()
+        favourites = defaults.data(forKey: "cinemaFavourites").flatMap { try? JSONDecoder().decode([CinemaLook].self, from: $0) } ?? []
         theme = defaults.string(forKey: "theme").flatMap(ChatTheme.init(rawValue:)) ?? .system
         accent = defaults.string(forKey: "accent")
         hotKeyModifier = defaults.string(forKey: "hotKeyModifier").flatMap(HotKeyModifier.init(rawValue:)) ?? .option

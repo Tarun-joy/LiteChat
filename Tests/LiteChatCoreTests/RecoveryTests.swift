@@ -28,7 +28,9 @@ final class RecoveryTests: XCTestCase {
             elif command == 'get_messages': result['data'] = {'messages':[]}
             elif command == 'switch_session':
                 if (root / 'fail-switch').exists(): result.update(success=False,error='fixture switch rejected')
-                else: result['data'] = {'cancelled':False}
+                else:
+                    path = request['sessionPath']
+                    result['data'] = {'cancelled':False}
             elif command == 'new_session': result['data'] = {'cancelled':False}
             elif command == 'prompt': result.update(success=False,error='fixture prompt rejected')
             print(json.dumps(result), flush=True)
@@ -117,6 +119,18 @@ final class RecoveryTests: XCTestCase {
         try FileManager.default.removeItem(at: failure)
         await chat.retryRestoration()
         XCTAssertTrue(chat.canChange); XCTAssertEqual(chat.currentChat?.id, saved.id)
+        // A failed navigation must retry the requested chat, not restart the previous one.
+        let target = HistoryChat(title: "Target", sessionPath: root.appending(path: "sessions/target.jsonl").path,
+                                 provider: saved.provider, modelID: saved.modelID)
+        try store.save(target, messageTexts: [])
+        try Data().write(to: failure)
+        await chat.openChat(target)
+        XCTAssertTrue(chat.restorationFailed)
+        try FileManager.default.removeItem(at: failure)
+        await chat.retryRestoration()
+        XCTAssertTrue(chat.canChange)
+        XCTAssertEqual(chat.currentChat?.id, target.id)
+        XCTAssertEqual(chat.currentChat?.sessionPath, target.sessionPath)
         chat.draft = "Retained draft"
         let began = await chat.beginPopOutTransfer()
         XCTAssertTrue(began); XCTAssertFalse(chat.canEditInput)

@@ -20,18 +20,28 @@ app-icon:
 	done
 	iconutil -c icns .build/ReplyHeel.iconset -o .build/LiteChat.icns
 
+APP = dist/LiteChat.app
+
 app: build app-icon
-	mkdir -p dist/LiteChat.app/Contents/MacOS
-	cp "$$(swift build -c release --show-bin-path)/LiteChat" dist/LiteChat.app/Contents/MacOS/LiteChat
-	cp Info.plist dist/LiteChat.app/Contents/Info.plist
-	mkdir -p dist/LiteChat.app/Contents/Resources/Icons
-	cp Resources/Icons/*.svg dist/LiteChat.app/Contents/Resources/Icons/
-	mkdir -p dist/LiteChat.app/Contents/Resources/Logo
-	cp Resources/Logo/glyph.svg dist/LiteChat.app/Contents/Resources/Logo/
-	cp .build/LiteChat.icns dist/LiteChat.app/Contents/Resources/
-	cp ICONS-LICENSE dist/LiteChat.app/Contents/Resources/
-	codesign --force --sign - dist/LiteChat.app
-	touch dist/LiteChat.app
+	mkdir -p "$(APP)/Contents/MacOS"
+	cp "$$(swift build -c release --show-bin-path)/LiteChat" "$(APP)/Contents/MacOS/LiteChat"
+	cp Info.plist "$(APP)/Contents/Info.plist"
+	mkdir -p "$(APP)/Contents/Resources/Icons"
+	cp Resources/Icons/*.svg "$(APP)/Contents/Resources/Icons/"
+	mkdir -p "$(APP)/Contents/Resources/Logo"
+	cp Resources/Logo/glyph.svg "$(APP)/Contents/Resources/Logo/"
+	cp .build/LiteChat.icns "$(APP)/Contents/Resources/"
+	cp ICONS-LICENSE "$(APP)/Contents/Resources/"
+	codesign --force --sign - "$(APP)"
+	touch "$(APP)"
+
+.PHONY: cinema-preview
+cinema-preview: APP = dist/LiteChat Cinema.app
+cinema-preview: app
+	plutil -replace CFBundleIdentifier -string dev.litechat.LiteChat.Cinema "$(APP)/Contents/Info.plist"
+	plutil -replace CFBundleName -string "LiteChat Cinema" "$(APP)/Contents/Info.plist"
+	codesign --force --sign - "$(APP)"
+	codesign --verify --deep --strict "$(APP)"
 
 dmg: app
 	@set -e; staging=$$(mktemp -d); \

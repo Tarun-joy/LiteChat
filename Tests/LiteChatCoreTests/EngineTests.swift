@@ -51,6 +51,11 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(resolved.pi.path, pi.path)
         XCTAssertEqual(resolved.node.path, node.path)
         XCTAssertEqual(resolved.path, "\(login.path):\(common.path)")
+        let finder = try ExecutableResolver.resolve(loginPath: login.path, inheritedPath: common.path)
+        XCTAssertEqual(finder.pi, pi)
+        XCTAssertEqual(finder.node, node)
+        let localBin = FileManager.default.homeDirectoryForCurrentUser.appending(path: ".local/bin").path
+        XCTAssertTrue(finder.path.components(separatedBy: ":").contains(localBin))
         XCTAssertThrowsError(try ExecutableResolver.resolve(loginPath: login.path, inheritedPath: "", common: [])) { error in
             guard case EngineError.missingPi = error else { return XCTFail("Expected missing Pi") }
         }

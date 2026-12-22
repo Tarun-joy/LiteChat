@@ -96,11 +96,12 @@ Text and secondary text meet WCAG AA (4.5:1) on window and surface in all palett
   AppKit draws a palette inline in its parent menu, so each palette is nested one level
   down: the top-level item opens a submenu that holds the palette.
   The Theme submenu shows Pi palettes below the built-in row, nine tiles per row.
-  Hover shows a sample in the same menu. A click applies the theme without a sheet.
-  Appearance settings include an inline search field and scrollable theme list.
-  Each tile retains its title for accessibility and tooltip. Theme and accent choices
-  use non-template rounded-square tiles (16 × 16 pt in the menu, 14 × 14 pt in
-  Settings, 3 pt radius, one solid fill, no border, inner square or diagonal split).
+  Hovering a theme or accent previews it in the conversation and composer without saving.
+  Click or press Return to save. Escape restores the saved appearance.
+  `Search Themes…` opens a list anchored to the gear. Appearance settings use the same
+  labelled samples, grouped by source. Arrow keys preview matches in the search field.
+  Each menu tile retains its title for accessibility and tooltip. Theme and accent choices
+  use non-template rounded-square tiles in the menu (16 × 16 pt, 3 pt radius).
   Built-in theme tiles use the theme's window colour (Light's window colour for System).
   Pi tiles also show the accent along the bottom edge to distinguish similar backgrounds.
   Accent tiles use the accent colour (the current theme's accent for Default). Settings
@@ -214,9 +215,8 @@ Text and secondary text meet WCAG AA (4.5:1) on window and surface in all palett
   through these spaces without a gap.
 - A tree answer shows in SF Mono 13 with exact spacing. Connectors (`├─`, `│`, `└─`)
   are in `secondary`.
-- Reference for the target look: `/Users/nota/clip/clip-20261130-200254.png` (the owner's
-  Pi terminal). Tight rows, connected lines, coloured branch labels, links in blue with
-  an underline, and inline code (such as a commit hash) in a warm code colour.
+- Match the Pi terminal: tight rows, connected lines, coloured branch labels,
+  underlined blue links and inline code (such as a commit hash) in a warm code colour.
 - Connectors must look unbroken. Each vertical line runs without gaps from its parent
   branch down to its last child (`└─`), through line spacing and through any code block
   nested under a leaf. Each horizontal stub meets its vertical line exactly. Draw the

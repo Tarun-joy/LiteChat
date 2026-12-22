@@ -32,6 +32,7 @@ public final class ChatViewModel {
     public private(set) var thinkingLevels: [String] = []
     public var models: [ChatModel] { engine.models.compactMap(ChatModel.init) }
     public private(set) var restorationFailed = false
+    private var failedSwitch: HistoryChat?
     public private(set) var inputLocked = false
     public var canChange: Bool { isReady && !isRunning && !isChangingModel && !isStopping && !restorationFailed }
     public var canEditInput: Bool { !inputLocked && !isChangingModel && !restorationFailed }
@@ -96,9 +97,9 @@ public final class ChatViewModel {
         await restoreAfterRestart()
     }
 
-    public func setAppearance(theme: ChatTheme?, accent: String?) {
+    public func setAppearance(theme: ChatTheme?, accent: String?, cinema: Cinema?) {
         guard let id = currentChat?.id else { return }
-        do { try store.setAppearance(id, theme: theme, accent: accent); refreshHistory() }
+        do { try store.setAppearance(id, theme: theme, accent: accent, cinema: cinema); refreshHistory() }
         catch { notice = error.localizedDescription }
     }
 
@@ -128,7 +129,11 @@ public final class ChatViewModel {
 
     public func retryRestoration() async {
         guard restorationFailed, !isChangingModel else { return }
-        await restoreAfterRestart()
+        if let failedSwitch {
+            await changeToChat(failedSwitch, retrying: true)
+        } else {
+            await restoreAfterRestart()
+        }
     }
 
     private func restoreAfterRestart() async {
@@ -190,6 +195,7 @@ public final class ChatViewModel {
         isStopping = false
         isChangingModel = false
         restorationFailed = false
+        failedSwitch = nil
         inputLocked = false
         selectedModel = nil
         thinkingLevels = []
@@ -281,8 +287,8 @@ public final class ChatViewModel {
         _ = await changeToChat(requested)
     }
 
-    @discardableResult private func changeToChat(_ requested: HistoryChat) async -> Bool {
-        guard canChange else { return false }
+    @discardableResult private func changeToChat(_ requested: HistoryChat, retrying: Bool = false) async -> Bool {
+        guard canChange || retrying else { return false }
         if requested.id == currentChat?.id { return true }
         guard registry.claim(requested.id, by: windowID) else { notice = "This chat is open in another window."; return false }
         let token = lifetime
@@ -296,7 +302,7 @@ public final class ChatViewModel {
         do {
             guard let chat = try store.chat(requested.id), isPrivatePath(chat.sessionPath) else { throw EngineError.invalidResponse }
             let settings = ChatSettings(defaults: defaults)
-            if tools.enabled || chat.tools.enabled || settings.systemPrompt != engine.systemPrompt || settings.appendSystemPrompt(for: chat.answerFormat) != engine.appendSystemPrompt {
+            if retrying || tools.enabled || chat.tools.enabled || settings.systemPrompt != engine.systemPrompt || settings.appendSystemPrompt(for: chat.answerFormat) != engine.appendSystemPrompt {
                 disconnect()
                 try await connect(lifetime: token, tools: chat.tools, sessionPath: chat.tools.enabled ? chat.sessionPath : nil, answerFormat: chat.answerFormat)
                 guard lifetime == token else { return false }
@@ -311,11 +317,16 @@ public final class ChatViewModel {
             } catch { notice = error.localizedDescription }
             try await reloadMessages(lifetime: token)
             try await persist(lifetime: token, allowEmpty: true)
-            return lifetime == token
+            guard lifetime == token else { return false }
+            failedSwitch = nil
+            restorationFailed = false
+            return true
         } catch {
             if lifetime == token {
                 addError(error.localizedDescription)
-                // A failed switch may have changed Pi's session. Do not persist until recovered.
+                // Before the handoff, currentChat is still the previous conversation.
+                // Retry the requested ID instead of reopening that previous chat.
+                failedSwitch = currentChat?.id == requested.id ? nil : requested
                 restorationFailed = true; selectedModel = nil
                 eventTask?.cancel(); eventTask = nil; engine.stop()
             }

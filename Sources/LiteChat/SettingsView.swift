@@ -2,13 +2,6 @@ import SwiftUI
 import AppKit
 import LiteChatCore
 
-extension ChatSettings {
-    var tint: Color? {
-        guard let accent, let rgb = UInt32(accent, radix: 16) else { return nil }
-        return ChatColours.rgb(rgb)
-    }
-}
-
 /// Raster artwork, not a symbol configuration: native menus otherwise tint swatches.
 @MainActor enum AppearanceTile {
     static func theme(_ theme: ChatTheme, side: CGFloat = 14, palette: ThemePalette? = nil) -> NSImage {
@@ -46,13 +39,35 @@ struct SidebarSettingsMenu: View {
     }
 }
 
+/// Choose an edge on the gear's display, not the main display or the window's largest screen.
+struct AppearancePlacement {
+    let edge: NSRectEdge
+    let height: CGFloat
+
+    init(anchor: CGRect, visible: CGRect, flipped: Bool, size: CGSize) {
+        // Leave space for the arrow, window chrome and a margin inside the visible frame.
+        let inset: CGFloat = 54
+        let above = visible.maxY - anchor.maxY
+        let below = anchor.minY - visible.minY
+        let right = visible.maxX - anchor.maxX
+        let left = anchor.minX - visible.minX
+        if max(above, below) < size.height + inset && max(left, right) >= size.width + inset {
+            edge = right >= left ? .maxX : .minX
+            height = visible.height - inset
+        } else {
+            edge = (above >= below) == flipped ? .minY : .maxY
+            height = max(above, below) - inset
+        }
+    }
+}
+
 /// Use actual NSMenuItems to preserve original-colour artwork and native checkmarks.
 struct AppearanceMenuButton: NSViewRepresentable {
     let settings: ChatSettings
     let dark: Bool
     var openSettings: () -> Void = {}
     var chat: HistoryChat? = nil
-    var changeChat: (ChatTheme?, String?) -> Void = { _, _ in }
+    var changeChat: (ChatTheme?, String?, Cinema?) -> Void = { _, _, _ in }
     private var label: String { chat == nil ? "Settings" : "Chat Appearance" }
     func makeCoordinator() -> Coordinator { Coordinator(self) }
     func makeNSView(context: Context) -> NSButton {
@@ -65,8 +80,10 @@ struct AppearanceMenuButton: NSViewRepresentable {
     }
     func updateNSView(_ button: NSButton, context: Context) { context.coordinator.parent = self }
 
-    @MainActor final class Coordinator: NSObject, NSMenuDelegate {
+    @MainActor final class Coordinator: NSObject, NSMenuDelegate, NSPopoverDelegate {
         private weak var preview: NSHostingView<ThemeSample>?
+        private weak var anchor: NSButton?
+        private var browser: NSPopover?
         var parent: AppearanceMenuButton
         init(_ parent: AppearanceMenuButton) { self.parent = parent }
         private let accents = [("Orange", "D97757"), ("Blue", "007AFF"), ("Purple", "AF52DE"), ("Pink", "FF2D55"), ("Green", "34C759"), ("Graphite", "8E8E93")]
@@ -107,6 +124,10 @@ struct AppearanceMenuButton: NSViewRepresentable {
                 }
                 Self.append(row, to: container)
             }
+            let search = NSMenuItem(title: "Search Themes…", action: #selector(searchThemes), keyEquivalent: "")
+            search.image = NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: nil)
+            search.target = self
+            container.insertItem(search, at: 1)
             let sample = NSHostingView(rootView: ThemeSample(theme: current))
             sample.frame = NSRect(x: 0, y: 0, width: 230, height: 44)
             sample.autoresizingMask = [.width]
@@ -118,8 +139,16 @@ struct AppearanceMenuButton: NSViewRepresentable {
         }
 
         func menu(_ menu: NSMenu, willHighlight item: NSMenuItem?) {
-            let theme = (item?.representedObject as? String).flatMap(ChatTheme.init(rawValue:))
-            preview?.rootView = ThemeSample(theme: theme ?? parent.chat?.theme ?? parent.settings.theme)
+            let value = item?.representedObject as? String
+            let settings = parent.settings
+            if item?.action == #selector(selectAccent(_:)) {
+                settings.preview = (parent.chat?.id, .accent(value))
+            } else if let value, let theme = ChatTheme(rawValue: value) {
+                settings.preview = (parent.chat?.id, .theme(theme))
+            } else {
+                settings.preview = nil
+            }
+            preview?.rootView = ThemeSample(theme: settings.appearance(for: parent.chat).theme)
         }
 
         func menu(palettes: [ChatTheme: ThemePalette] = PiThemes.shared.palettes) -> NSMenu {
@@ -137,6 +166,7 @@ struct AppearanceMenuButton: NSViewRepresentable {
             accentMenu.autoenablesItems = false
             accentMenu.presentationStyle = .palette
             accentMenu.selectionMode = .selectOne
+            accentMenu.delegate = self
             var choices: [(String, String?)] = [("Default", nil)] + accents.map { ($0.0, Optional($0.1)) }
             let override = parent.chat == nil ? parent.settings.accent : parent.chat?.accent
             if let hex = override ?? parent.settings.accent, !accents.contains(where: { $0.1 == hex }) { choices.append(("Custom", hex)) }
@@ -152,11 +182,15 @@ struct AppearanceMenuButton: NSViewRepresentable {
             }
             accentItem.submenu = Self.holding(accentMenu)
             menu.addItem(accentItem)
+            let cinema = NSMenuItem(title: "Cinematic…", action: #selector(showCinema), keyEquivalent: "")
+            cinema.image = NSImage(systemSymbolName: "film", accessibilityDescription: nil)
+            cinema.target = self
+            menu.addItem(cinema)
             menu.addItem(.separator())
             if let chat = parent.chat {
                 let item = NSMenuItem(title: "Use App Default", action: #selector(resetChat), keyEquivalent: "")
                 item.target = self
-                item.state = chat.theme == nil && chat.accent == nil ? .on : .off
+                item.state = chat.theme == nil && chat.accent == nil && chat.cinema == nil ? .on : .off
                 menu.addItem(item)
                 return menu
             }
@@ -171,20 +205,83 @@ struct AppearanceMenuButton: NSViewRepresentable {
             return menu
         }
         @objc func show(_ sender: NSButton) {
+            anchor = sender
             PiThemes.shared.refresh()
+            defer { parent.settings.preview = nil }
             menu().popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height), in: sender)
+        }
+        @objc private func searchThemes() {
+            let chatID = parent.chat?.id
+            guard let layout = placement(size: CGSize(width: 344, height: 380)) else { return }
+            present(ThemeBrowser(settings: parent.settings, chat: parent.chat, expanded: true,
+                                 resultsHeight: max(64, min(308, layout.height - 72)),
+                                 cancel: { [weak self] in self?.browser?.close() }) { [weak self] theme in
+                if let self, self.parent.chat?.id == chatID { self.apply(theme) }
+                self?.browser?.close()
+            }.padding(12).frame(width: 344), edge: layout.edge)
+        }
+        @objc private func showCinema() {
+            let chat = parent.chat
+            let settings = parent.settings
+            let initial = settings.appearance(for: chat)
+            guard let layout = placement(size: CinemaPicker.preferredSize) else { return }
+            present(CinemaPicker(settings: settings, chat: chat, initial: initial, maximumHeight: layout.height) { [weak self] look in
+                guard let self else { return }
+                defer { self.browser?.close() }
+                guard self.parent.chat?.id == chat?.id, let look else { return }
+                settings.preview = nil
+                if let chat {
+                    // Editing only the effect must not pin an inherited theme or accent.
+                    self.parent.changeChat(look.theme == initial.theme ? chat.theme : look.theme,
+                                           look.accent == initial.accent ? chat.accent : look.accent, look.cinema)
+                } else {
+                    settings.theme = look.theme
+                    settings.accent = look.accent
+                    settings.cinema = look.cinema
+                }
+            }, edge: layout.edge)
+        }
+
+        private func placement(size: CGSize) -> AppearancePlacement? {
+            guard let anchor, let window = anchor.window else { return nil }
+            let rect = window.convertToScreen(anchor.convert(anchor.bounds, to: nil))
+            let centre = CGPoint(x: rect.midX, y: rect.midY)
+            guard let screen = NSScreen.screens.first(where: { $0.frame.contains(centre) }) ?? window.screen else { return nil }
+            return AppearancePlacement(anchor: rect, visible: screen.visibleFrame, flipped: anchor.isFlipped, size: size)
+        }
+
+        private func present<Content: View>(_ content: Content, edge: NSRectEdge) {
+            guard let anchor else { return }
+            let popover = NSPopover()
+            popover.behavior = .transient
+            popover.delegate = self
+            let controller = NSHostingController(rootView: content)
+            popover.contentViewController = controller
+            // AppKit must know the real size before choosing a side for the arrow.
+            popover.contentSize = controller.view.fittingSize
+            browser = popover
+            popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: edge)
+        }
+        func popoverDidClose(_ notification: Notification) {
+            parent.settings.preview = nil
+            browser = nil
         }
         @objc func selectTheme(_ item: NSMenuItem) {
             guard let name = item.representedObject as? String, let theme = ChatTheme(rawValue: name) else { return }
-            if let chat = parent.chat { parent.changeChat(theme, chat.accent) }
+            apply(theme)
+        }
+        private func apply(_ theme: ChatTheme) {
+            parent.settings.preview = nil
+            if let chat = parent.chat { parent.changeChat(theme, chat.accent, chat.cinema) }
             else { parent.settings.theme = theme }
         }
         @objc func selectAccent(_ item: NSMenuItem) {
+            parent.settings.preview = nil
             let accent = item.representedObject as? String
-            if let chat = parent.chat { parent.changeChat(chat.theme, accent) }
+            if let chat = parent.chat { parent.changeChat(chat.theme, accent, chat.cinema) }
             else { parent.settings.accent = accent }
         }
-        @objc func resetChat() { parent.changeChat(nil, nil) }
+        @objc func resetChat() { parent.changeChat(nil, nil, nil) }
         @objc func settings() { parent.openSettings() }
     }
 }
@@ -275,7 +372,7 @@ struct AppearanceSettings: View {
     var body: some View {
         VStack {
             VStack(spacing: 20) {
-                ThemeBrowser(current: settings.theme) { settings.theme = $0 }
+                ThemeBrowser(settings: settings) { settings.theme = $0 }
                 HStack {
                     Text("Accent Colour"); Spacer()
                     ColorPicker("Accent Colour", selection: Binding(get: { colours.accent }, set: { color in

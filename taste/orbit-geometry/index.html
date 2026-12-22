@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orbit Geometry · A study in gradual motion</title>
+<style>
+:root {
+  --canvas:#11131a; --canvas-ink:#a8adbf; --canvas-ink-strong:#edf1fa;
+  --canvas-panel:rgba(19,22,29,.96); --canvas-line:#303747;
+  --taste-ground:#02050c; --taste-ink:#edf3ff; --taste-soft:#9babc9;
+  --taste-guide:#2c344f; --taste-ember:#e39329; --taste-ice:#4590b8;
+  --taste-lunar:#cb97dd; --taste-hot:#ffb032; --taste-aqua:#46d7ff;
+  --taste-sans:system-ui,sans-serif;
+}
+</style>
+<script src="canvas.js"></script>
+</head>
+<body>
+<!--
+TASTE · Orbit Geometry / motion study
+Source: Local 2160-square Orbit Geometry clip, 56.00 s. source.mp4 is the reference: not committed, remove it before sharing.
+Feels: An unhurried pen moving through a dark sky. The light at each crossing comes from the lines themselves.
+Rules:
+ - Keep a square field. Put Earth at 30.3% of the width from the Sun and the Moon at 14.6% from Earth in the first view.
+ - Begin with 2 faint guides and a bright leading pair. Leave every deposited line in place until the pattern closes.
+ - Use 13 lunar turns per 1 annual turn for 12 lobes. Draw over ≈24 s, ease at both ends and keep the middle nearly linear.
+ - Hold, brighten, then dissolve over the next ≈2 s. Move the camera only on clear paper, taking ≈2 s to change centres.
+ - Keep 1 bright gold focus on #02050c. Let cyan fall into violet along each thread, with soft halos only near bodies.
+ - Fit ≈528 evenly spaced chord samples in view 1 and ≈384 in view 2. Split moving tips from fixed history.
+Swaps: No lettering in the source. Study controls use system-ui. Original procedural light, textures and noise, not copied imagery.
+Avoid: Drawing the whole figure at launch, spinning the deposited mesh, thick neon lines, camera motion during drawing.
+-->
+<template id="reference" data-name="Source · Original clip / 56 seconds" data-w="540" data-x="0" data-y="0">
+<style>:host{display:block;background:var(--taste-ground)}video{width:100%;aspect-ratio:1;display:block}video:focus-visible{outline:2px solid var(--taste-aqua);outline-offset:-3px}</style>
+<video src="source.mp4" muted playsinline preload="auto" controls aria-label="Original orbit clip"></video>
+</template>
+<script>
+taste.setup('reference',root=>{
+  const video=root.querySelector('video')
+  const showMissingSource=()=>{
+    const note=document.createElement('p')
+    note.style.cssText='font:16px/1.5 var(--taste-sans);color:var(--taste-ink);margin:0;padding:32px'
+    note.textContent='Optional reference: place your own source.mp4 beside index.html and reload. The animated studies work without it.'
+    video.replaceWith(note)
+  }
+  if(video.error) showMissingSource()
+  else video.addEventListener('error',showMissingSource,{once:true})
+})
+</script>
+
+<template id="palette" data-name="Palette · At full formation" data-w="540" data-x="0" data-y="715">
+<style>:host{display:block;background:var(--taste-ground);font:14px/21px var(--taste-sans);color:var(--taste-ink)}
+.strip{height:66px;display:flex}ul{margin:0;padding:18px 23px;display:grid;grid-template-columns:1fr 1fr;gap:6px 14px}li{display:flex;align-items:center;gap:8px}i{width:14px;height:14px;background:var(--swatch);outline:1px solid #ffffff26}code{font-size:12px;color:var(--taste-soft)}</style>
+<div class="strip"></div><ul></ul>
+</template>
+<script>
+taste.setup('palette',root=>{
+  const colours=[['#02050c',45.3,'Night'],['#2c344f',15.9,'Guide'],['#322232',10.3,'Warm shadow'],['#474b6d',10.2,'Violet thread'],['#16192c',8.3,'Dust'],['#753b26',6,'Outer halo'],['#e39329',2.2,'Gold'],['#4590b8',1.8,'Cool thread']]
+  for(const [hex,amount,name] of colours) {
+    const bar=document.createElement('span'), entry=document.createElement('li')
+    bar.style.cssText='background:'+hex+';width:'+amount+'%'
+    entry.style.setProperty('--swatch',hex)
+    entry.innerHTML='<i></i><code>'+hex+'</code>'+name
+    root.querySelector('.strip').append(bar)
+    root.querySelector('ul').append(entry)
+  }
+})
+</script>
+
+<template id="type" data-name="Fonts · Study controls only" data-w="540" data-x="0" data-y="1030">
+<style>:host{display:block;background:var(--taste-ground);color:var(--taste-ink);font:14px/22px var(--taste-sans);padding:22px}b{font-size:30px;font-weight:500;line-height:40px}p{color:var(--taste-soft);margin:6px 0 0}</style>
+<b>Aa</b>　ABCDEFGHIJKLMNOPQRSTUVWXYZ　0123456789
+<p>System UI · 400 labels / 500 actions. The clip itself is wordless.</p>
+</template>
+
+<template id="scale" data-name="Type scale · Outside the moving image" data-w="540" data-x="0" data-y="1240">
+<style>:host{display:block;background:var(--taste-ground);color:var(--taste-ink);font:14px/22px var(--taste-sans);padding:20px 24px}div{display:flex;justify-content:space-between;align-items:baseline}em{font:12px/20px var(--taste-sans);color:var(--taste-soft)}strong{font:500 14px/22px var(--taste-sans)}span{font:400 13px/20px var(--taste-sans);font-variant-numeric:tabular-nums}</style>
+<div><strong>Replay</strong><em>Actions · 500 · 14/22 · 0</em></div>
+<div><span>24.0 s</span><em>Time · 400 · 13/20 · 0</em></div>
+</template>
+
+<template id="trace" data-name="Signature · One stroke at a time" data-w="540" data-x="620" data-y="0">
+<style>
+:host{display:block;background:var(--taste-ground);color:var(--taste-ink);font:400 13px/20px var(--taste-sans)}
+canvas{width:100%;display:block;aspect-ratio:1/1}
+footer{display:flex;align-items:center;gap:12px;padding:12px 15px 15px}
+button{background:transparent;border:1px solid var(--taste-guide);border-radius:16px;color:inherit;padding:2px 12px;min-width:70px;cursor:pointer;font:500 14px/22px var(--taste-sans)}
+button:hover{border-color:var(--taste-ice)}:focus-visible{outline:2px solid var(--taste-aqua);outline-offset:3px}
+input{flex:1;min-width:0;accent-color:var(--taste-ice)}
+output{font-variant-numeric:tabular-nums;color:var(--taste-soft);width:44px;text-align:right}
+@media(prefers-reduced-motion:reduce){*{transition:none}}
+</style>
+<canvas aria-label="Signature · One stroke at a time"></canvas>
+<footer><button type="button">Pause</button><input type="range" min="0" max="56" step=".01" value="0" aria-label="Time in seconds"><output></output><button type="button">Replay</button></footer>
+</template>
+<template id="rose" data-name="Application · Venus Rose / the same rhythm" data-w="540" data-x="1240" data-y="0">
+<style>
+:host{display:block;background:var(--taste-ground);color:var(--taste-ink);font:400 13px/20px var(--taste-sans)}
+canvas{width:100%;display:block;aspect-ratio:1/1}
+footer{display:flex;align-items:center;gap:12px;padding:12px 15px 15px}
+button{background:transparent;border:1px solid var(--taste-guide);border-radius:16px;color:inherit;padding:2px 12px;min-width:70px;cursor:pointer;font:500 14px/22px var(--taste-sans)}
+button:hover{border-color:var(--taste-ice)}:focus-visible{outline:2px solid var(--taste-aqua);outline-offset:3px}
+input{flex:1;min-width:0;accent-color:var(--taste-ice)}
+output{font-variant-numeric:tabular-nums;color:var(--taste-soft);width:44px;text-align:right}
+@media(prefers-reduced-motion:reduce){*{transition:none}}
+</style>
+<canvas aria-label="Application · Venus Rose / the same rhythm"></canvas>
+<footer><button type="button">Pause</button><input type="range" min="0" max="28" step=".01" value="0" aria-label="Time in seconds"><output></output><button type="button">Replay</button></footer>
+</template>
+<template id="compare" data-name="Motion · Full at launch vs. growing from motion" data-w="540" data-x="620" data-y="715">
+<style>
+:host{display:block;background:var(--taste-ground);color:var(--taste-ink);font:400 13px/20px var(--taste-sans)}
+canvas{width:100%;display:block;aspect-ratio:2/1}
+footer{display:flex;align-items:center;gap:12px;padding:12px 15px 15px}
+button{background:transparent;border:1px solid var(--taste-guide);border-radius:16px;color:inherit;padding:2px 12px;min-width:70px;cursor:pointer;font:500 14px/22px var(--taste-sans)}
+button:hover{border-color:var(--taste-ice)}:focus-visible{outline:2px solid var(--taste-aqua);outline-offset:3px}
+input{flex:1;min-width:0;accent-color:var(--taste-ice)}
+output{font-variant-numeric:tabular-nums;color:var(--taste-soft);width:44px;text-align:right}
+@media(prefers-reduced-motion:reduce){*{transition:none}}
+</style>
+<canvas aria-label="Motion · Full at launch vs. growing from motion"></canvas>
+<footer><button type="button">Pause</button><input type="range" min="0" max="28" step=".01" value="0" aria-label="Time in seconds"><output></output><button type="button">Replay</button></footer>
+</template>
+<template id="light" data-name="Light · Local glow and a fine leading thread" data-w="540" data-x="1240" data-y="715">
+<style>
+:host{display:block;background:var(--taste-ground);color:var(--taste-ink);font:400 13px/20px var(--taste-sans)}
+canvas{width:100%;display:block;aspect-ratio:2/1}
+footer{display:flex;align-items:center;gap:12px;padding:12px 15px 15px}
+button{background:transparent;border:1px solid var(--taste-guide);border-radius:16px;color:inherit;padding:2px 12px;min-width:70px;cursor:pointer;font:500 14px/22px var(--taste-sans)}
+button:hover{border-color:var(--taste-ice)}:focus-visible{outline:2px solid var(--taste-aqua);outline-offset:3px}
+input{flex:1;min-width:0;accent-color:var(--taste-ice)}
+output{font-variant-numeric:tabular-nums;color:var(--taste-soft);width:44px;text-align:right}
+@media(prefers-reduced-motion:reduce){*{transition:none}}
+</style>
+<canvas aria-label="Light · Local glow and a fine leading thread"></canvas>
+<footer><button type="button">Pause</button><input type="range" min="0" max="28" step=".01" value="0" aria-label="Time in seconds"><output></output><button type="button">Replay</button></footer>
+</template>
+<script src="motion.js"></script>
+</body>
+</html>

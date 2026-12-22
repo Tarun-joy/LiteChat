@@ -19,10 +19,11 @@ struct MainChatLayout<Sidebar: View, Conversation: View>: View {
     @State private var systemDark = NSApplication.shared.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
 
     var body: some View {
-        let theme = appearance?.chat?.theme ?? appColours.theme
-        let accent = appearance?.chat?.accent.flatMap { UInt32($0, radix: 16) }.map(ChatColours.rgb) ?? appColours.overrideAccent
+        let detail = appearance.map { $0.settings.appearance(for: $0.chat) }
+        let theme = detail?.theme ?? appColours.theme
+        let accent = detail.map { $0.accent.flatMap { UInt32($0, radix: 16) }.map(ChatColours.rgb) } ?? appColours.overrideAccent
         let palette = PiThemes.shared.palettes[theme]
-        let dark = palette?.isDark ?? theme.fixedDark ?? (appearance?.chat?.theme == .system ? systemDark : appScheme == .dark)
+        let dark = palette?.isDark ?? theme.fixedDark ?? (theme == .system ? systemDark : appScheme == .dark)
         let colours = ChatColours(dark: dark, theme: theme, overrideAccent: accent, piPalette: palette)
         let detailScheme: ColorScheme = dark ? .dark : .light
         NavigationSplitView(columnVisibility: $visibility) {
@@ -146,8 +147,8 @@ struct ChatView: View {
 
     var body: some View {
         MainChatLayout(title: chat.currentChat?.title, copyLink: chat.currentChat.map { row in { copyToPasteboard(row.sessionPath) } }, search: $chat.search, editingTitle: $editingTitle, rename: chat.currentChat.map { row in { rename(row.id, $0) } }, appearance: chat.currentChat.map { row in
-            AppearanceMenuButton(settings: settings, dark: NSApplication.shared.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua, chat: row, changeChat: { theme, accent in
-                chat.setAppearance(theme: theme, accent: accent)
+            AppearanceMenuButton(settings: settings, dark: NSApplication.shared.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua, chat: row, changeChat: { theme, accent, cinema in
+                chat.setAppearance(theme: theme, accent: accent, cinema: cinema)
                 historyChanged()
             })
         }) {
@@ -207,6 +208,12 @@ struct ChatConversation: View {
                              answerFormat: settings.effectiveAnswerFormat(chat.answerFormatOverride),
                              selectAnswerFormat: { format in Task { await chat.selectAnswerFormat(format) } })
                     .disabled(!chat.canEditInput)
+            }
+            .background {
+                CinemaBackdrop(cinema: settings.appearance(for: chat.currentChat).cinema,
+                               reading: !chat.messages.isEmpty || chat.isRunning,
+                               responding: chat.isRunning, draft: chat.draft)
+                    .ignoresSafeArea()
             }
         }
     }

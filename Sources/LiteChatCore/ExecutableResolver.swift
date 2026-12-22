@@ -27,7 +27,10 @@ public enum EngineError: LocalizedError, Sendable {
 }
 
 public enum ExecutableResolver {
-    static let commonPaths = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"]
+    // Finder launches don't include interactive shell paths. Keep existing Pi and Node
+    // precedence, but also let Pi extensions find user-installed tools such as Claude.
+    static let commonPaths = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin",
+                              FileManager.default.homeDirectoryForCurrentUser.appending(path: ".local/bin").path]
 
     public static func resolve() async throws -> EngineExecutables {
         try await Task.detached(priority: .userInitiated) {

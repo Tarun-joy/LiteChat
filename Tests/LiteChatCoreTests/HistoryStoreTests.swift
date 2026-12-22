@@ -90,18 +90,28 @@ final class HistoryStoreTests: XCTestCase {
         let store = try HistoryStore(url: url)
         var row = try XCTUnwrap(store.chat(id))
         XCTAssertNil(row.theme); XCTAssertNil(row.accent); XCTAssertNil(row.answerFormat)
-        try store.setAppearance(id, theme: .forest, accent: "123456")
+        XCTAssertNil(row.cinema)
+        var cinema = Cinema(.flow)
+        cinema.variant = .third
+        cinema.adaptive = false
+        cinema.opacity = 0.55
+        cinema[framing: .forest].zoom = 2.1
+        cinema[framing: .forest].position = 0.74
+        cinema[framing: .forest].paused = true
+        try store.setAppearance(id, theme: .forest, accent: "123456", cinema: cinema)
         try store.setAnswerFormat(id, format: .custom)
         row.sessionPath = "/fork"
         try store.save(row, messageTexts: ["body"])
         let reopened = try HistoryStore(url: url)
         let saved = try XCTUnwrap(reopened.chat(id))
+        XCTAssertEqual(saved.cinema, cinema)
         XCTAssertEqual(saved.theme, .forest)
         XCTAssertEqual(saved.accent, "123456")
         XCTAssertEqual(saved.answerFormat, .custom)
         XCTAssertEqual(saved.sessionPath, "/fork")
         XCTAssertEqual(saved.tools, .init(enabled: true, permission: .readWrite))
         try reopened.setAppearance(id, theme: nil, accent: nil)
+        XCTAssertNil(try store.chat(id)?.cinema)
         XCTAssertNil(try store.chat(id)?.theme)
         XCTAssertNil(try store.chat(id)?.accent)
         XCTAssertEqual(try store.chat(id)?.answerFormat, .custom)

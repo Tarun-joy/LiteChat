@@ -191,8 +191,8 @@ private struct PopOutHost: View {
 
     private func appearanceButton(_ row: HistoryChat) -> some View {
         AppearanceMenuButton(settings: settings, dark: NSApplication.shared.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua,
-                             chat: row, changeChat: { theme, accent in
-            controller.session.chat.setAppearance(theme: theme, accent: accent)
+                             chat: row, changeChat: { theme, accent, cinema in
+            controller.session.chat.setAppearance(theme: theme, accent: accent, cinema: cinema)
             controller.historyDidChange()
         }).frame(width: 24, height: 24)
     }
@@ -206,8 +206,9 @@ private struct PopOutHost: View {
 
 extension View {
     func chatSettingsAppearance(_ settings: ChatSettings, chat: HistoryChat? = nil) -> some View {
-        let theme = chat?.theme ?? settings.theme
-        let accent = chat?.accent.flatMap { UInt32($0, radix: 16) }.map(ChatColours.rgb) ?? settings.tint
+        let look = settings.appearance(for: chat)
+        let theme = look.theme
+        let accent = look.accent.flatMap { UInt32($0, radix: 16) }.map(ChatColours.rgb)
         let palette = PiThemes.shared.palettes[theme]
         return preferredColorScheme((palette?.isDark ?? theme.fixedDark).map { $0 ? .dark : .light })
             .environment(\.chatTheme, theme).environment(\.chatAccent, accent).environment(\.piPalette, palette)

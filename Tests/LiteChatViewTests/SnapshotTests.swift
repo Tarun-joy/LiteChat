@@ -39,7 +39,8 @@ final class SnapshotTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite)); defer { defaults.removePersistentDomain(forName: suite) }
         let settings = ChatSettings(defaults: defaults)
         let previewTheme = PiThemes.shared.palettes.keys.sorted { $0.name < $1.name }.first ?? .forest
-        try render(ThemeBrowser(current: previewTheme, choose: { _ in }).frame(width: 420),
+        settings.theme = previewTheme
+        try render(ThemeBrowser(settings: settings, expanded: true, choose: { _ in }).frame(width: 320),
                    to: directory.appending(path: "theme-browser.png"), scheme: .dark)
         let singleLeaf = [ChatMessage(role: .user, text: "How are you?"), ChatMessage(role: .assistant, text: "Answer\n└─ I'm doing **well**, thanks.")]
         for theme in [ChatTheme.dark, .light, .midnight, .forest, .sand] {

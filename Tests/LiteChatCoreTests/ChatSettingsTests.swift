@@ -2,6 +2,68 @@ import XCTest
 @testable import LiteChatCore
 
 final class ChatSettingsTests: XCTestCase {
+    @MainActor func testCinematicPreviewInheritsWithoutSavingOrOverwritingOtherChats() throws {
+        let suite = "Cinema.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = ChatSettings(defaults: defaults)
+        var chat = HistoryChat(title: "Test", sessionPath: "/fixture", provider: "p", modelID: "m")
+        XCTAssertEqual(settings.appearance(for: chat).cinema.effect, .off)
+        let look = CinemaLook(theme: try XCTUnwrap(ChatTheme(rawValue: "pi:night")), accent: "EDAD42", cinema: Cinema(.rain))
+        settings.cinema = Cinema(.silk)
+        settings.favourites = [look]
+        settings.preview = (chat.id, .look(look))
+        XCTAssertEqual(settings.appearance(for: chat), look)
+        XCTAssertEqual(settings.appearance(for: nil).cinema.effect, .silk)
+        let restored = ChatSettings(defaults: defaults)
+        XCTAssertEqual(restored.favourites, [look])
+        XCTAssertEqual(restored.appearance(for: chat).cinema.effect, .silk)
+        chat.cinema = Cinema(.off)
+        settings.preview = (nil, .look(look))
+        XCTAssertEqual(settings.appearance(for: chat).cinema.effect, .off)
+        XCTAssertEqual(settings.appearance(for: chat).theme, look.theme)
+    }
+
+    @MainActor func testFramingIsScopedToThemeAndAnimationAndOnlySavedOnApply() throws {
+        let suite = "Cinema.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = ChatSettings(defaults: defaults)
+        var look = CinemaLook(theme: .midnight, cinema: Cinema(.solar))
+        look.framing.x = 0.15
+        look.framing.y = -0.2
+        look.framing.zoom = 1.75
+        look.framing.degrees = 47
+        look.framing.position = 0.42
+        look.framing.paused = true
+        let video = look.framing
+        let favourite = look.favourite
+        look.cinema.isNativeSolar = true
+        XCTAssertEqual(look.framing, .init())
+        look.framing.zoom = 2
+        look.theme = .forest
+        XCTAssertEqual(look.framing, .init())
+        look.framing.x = 0.3
+        settings.preview = (nil, .look(look))
+        XCTAssertEqual(settings.appearance(for: nil).framing.x, 0.3)
+        XCTAssertEqual(ChatSettings(defaults: defaults).cinema.effect, .off)
+        settings.preview = nil
+        var recalled = look
+        recalled.recall(favourite)
+        XCTAssertEqual(recalled.favourite, favourite)
+        recalled.cinema.isNativeSolar = true
+        XCTAssertEqual(recalled.cinema[framing: .forest].x, 0.3)
+        settings.cinema = look.cinema
+        var saved = ChatSettings(defaults: defaults).cinema
+        XCTAssertEqual(saved[framing: .midnight].zoom, 2)
+        saved[framing: .midnight] = .init()
+        XCTAssertEqual(saved[framing: .forest].x, 0.3)
+        saved.isNativeSolar = false
+        XCTAssertEqual(saved[framing: .midnight], video)
+        saved.variant = .second
+        XCTAssertEqual(saved[framing: .midnight], .init())
+    }
+
     @MainActor func testSettingsSurviveRecreation() throws {
         let suite = "LiteChatSettingsTests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

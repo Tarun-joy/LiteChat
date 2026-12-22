@@ -4,6 +4,25 @@ import XCTest
 @testable import LiteChatCore
 
 final class ThemeTests: XCTestCase {
+    @MainActor func testAppearancePlacementUsesAnchorDisplayAndLeavesRoomForControls() {
+        let visible = CGRect(x: -1440, y: 1117, width: 1440, height: 900)
+        func placement(x: CGFloat, y: CGFloat, flipped: Bool = true) -> AppearancePlacement {
+            let anchor = CGRect(x: visible.minX + x, y: visible.minY + y, width: 24, height: 24)
+            return AppearancePlacement(anchor: anchor, visible: visible, flipped: flipped, size: CinemaPicker.preferredSize)
+        }
+        XCTAssertEqual(placement(x: 40, y: 10).edge, .minY)
+        XCTAssertEqual(placement(x: 40, y: 10, flipped: false).edge, .maxY)
+        XCTAssertEqual(placement(x: 1380, y: 850).edge, .maxY)
+        XCTAssertEqual(placement(x: 90, y: 410).edge, .maxX)
+        XCTAssertEqual(placement(x: 1370, y: 410).edge, .minX)
+
+        let small = CGRect(x: 0, y: 0, width: 760, height: 580)
+        let centred = CGRect(x: 368, y: 278, width: 24, height: 24)
+        let layout = AppearancePlacement(anchor: centred, visible: small, flipped: true, size: CinemaPicker.preferredSize)
+        XCTAssertLessThan(layout.height, small.maxY - centred.maxY)
+        XCTAssertGreaterThan(layout.height, 180)
+    }
+
     @MainActor func testPiDiscoverySearchAndSafeFallbacks() throws {
         let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -75,15 +94,15 @@ final class ThemeTests: XCTestCase {
         settings.theme = .paper; settings.accent = "34C759"
         var row = HistoryChat(title: "Chat", sessionPath: "/saved", provider: "p", modelID: "m", theme: .forest, accent: "007AFF")
         func coordinator() -> AppearanceMenuButton.Coordinator {
-            AppearanceMenuButton(settings: settings, dark: false, chat: row, changeChat: { theme, accent in
-                row.theme = theme; row.accent = accent
+            AppearanceMenuButton(settings: settings, dark: false, chat: row, changeChat: { theme, accent, cinema in
+                row.theme = theme; row.accent = accent; row.cinema = cinema
             }).makeCoordinator()
         }
         let actions = coordinator()
         let menu = actions.menu()
-        XCTAssertEqual(menu.items.map(\.title), ["Theme", "Accent Colour", "", "Use App Default"])
-        XCTAssertTrue(menu.items[2].isSeparatorItem)
-        XCTAssertEqual(menu.items[3].state, .off)
+        XCTAssertEqual(menu.items.map(\.title), ["Theme", "Accent Colour", "Cinematic…", "", "Use App Default"])
+        XCTAssertTrue(menu.items[3].isSeparatorItem)
+        XCTAssertEqual(menu.items[4].state, .off)
         for item in menu.items.prefix(2) {
             let palette = try XCTUnwrap(item.submenu?.items.first?.submenu)
             XCTAssertEqual(palette.presentationStyle, .palette)
@@ -94,15 +113,24 @@ final class ThemeTests: XCTestCase {
         let accent = try XCTUnwrap(menu.items[1].submenu?.items.first?.submenu)
         XCTAssertEqual(theme.items.filter { $0.state == .on }.map(\.title), ["Forest"])
         XCTAssertEqual(accent.items.filter { $0.state == .on }.map(\.title), ["Blue"])
+        actions.menu(theme, willHighlight: theme.item(withTitle: "Rose"))
+        XCTAssertEqual(settings.appearance(for: row).theme, .rose)
+        XCTAssertEqual(settings.appearance(for: nil).theme, .paper)
+        XCTAssertEqual(row.theme, .forest)
+        actions.menu(accent, willHighlight: accent.item(withTitle: "Default"))
+        XCTAssertEqual(settings.appearance(for: row).accent, "34C759")
+        XCTAssertEqual(row.accent, "007AFF")
+        actions.menu(accent, willHighlight: nil)
+        XCTAssertEqual(settings.appearance(for: row).accent, "007AFF")
         theme.performActionForItem(at: ChatTheme.builtIns.firstIndex(of: .rose)!)
         XCTAssertEqual(row.theme, .rose)
         accent.performActionForItem(at: 0)
         XCTAssertNil(row.accent)
-        menu.performActionForItem(at: 3)
+        menu.performActionForItem(at: 4)
         XCTAssertNil(row.theme); XCTAssertNil(row.accent)
         let resetActions = coordinator()
         let reset = resetActions.menu()
-        XCTAssertEqual(reset.items[3].state, .on)
+        XCTAssertEqual(reset.items[4].state, .on)
         XCTAssertTrue(try XCTUnwrap(reset.items[0].submenu?.items.first?.submenu).items.allSatisfy { $0.state == .off })
         XCTAssertEqual(reset.items[1].submenu?.items.first?.submenu?.item(withTitle: "Default")?.state, .on)
         XCTAssertEqual(settings.theme, .paper)
@@ -129,12 +157,16 @@ final class ThemeTests: XCTestCase {
         let tiles = palettes.dropFirst().flatMap(\.items)
         XCTAssertEqual(tiles.map(\.title), themes.map(\.name))
         XCTAssertTrue(tiles.allSatisfy { $0.image?.isTemplate == false && $0.toolTip == $0.title })
-        try XCTUnwrap(palettes.last).performActionForItem(at: 1)
+        let last = try XCTUnwrap(palettes.last)
+        global.menu(last, willHighlight: last.items[1])
+        XCTAssertEqual(settings.appearance(for: nil).theme, themes[19])
+        XCTAssertEqual(ChatSettings(defaults: defaults).theme, .system)
+        last.performActionForItem(at: 1)
         XCTAssertEqual(settings.theme, themes[19])
 
         var chat = HistoryChat(title: "Chat", sessionPath: "/saved", provider: "p", modelID: "m", accent: "007AFF")
-        let local = AppearanceMenuButton(settings: settings, dark: true, chat: chat, changeChat: { theme, accent in
-            chat.theme = theme; chat.accent = accent
+        let local = AppearanceMenuButton(settings: settings, dark: true, chat: chat, changeChat: { theme, accent, cinema in
+            chat.theme = theme; chat.accent = accent; chat.cinema = cinema
         }).makeCoordinator()
         let localRows = try rows(local)
         localRows[2].performActionForItem(at: 0)
@@ -155,13 +187,13 @@ final class ThemeTests: XCTestCase {
         var openedSettings = false
         let coordinator = AppearanceMenuButton(settings: settings, dark: true, openSettings: { openedSettings = true }).makeCoordinator()
         let menu = coordinator.menu()
-        XCTAssertEqual(menu.items.map(\.title), ["Theme", "Accent Colour", "", "Check for Updates…", "Settings…"])
-        XCTAssertTrue(menu.items[2].isSeparatorItem)
+        XCTAssertEqual(menu.items.map(\.title), ["Theme", "Accent Colour", "Cinematic…", "", "Check for Updates…", "Settings…"])
+        XCTAssertTrue(menu.items[3].isSeparatorItem)
         XCTAssertNotNil(menu.items[0].image)
         XCTAssertNotNil(menu.items[1].image)
         XCTAssertTrue(menu.items[0].isEnabled)
         XCTAssertTrue(menu.items[1].isEnabled)
-        XCTAssertNil(menu.items[0].submenu?.item(withTitle: "Browse Themes…"))
+        XCTAssertNotNil(menu.items[0].submenu?.item(withTitle: "Search Themes…"))
         XCTAssertEqual(menu.items[1].submenu?.items.count, 1)
         let themeMenu = try XCTUnwrap(menu.items[0].submenu?.items.first?.submenu)
         let accentMenu = try XCTUnwrap(menu.items[1].submenu?.items.first?.submenu)
@@ -172,11 +204,12 @@ final class ThemeTests: XCTestCase {
         }
         XCTAssertEqual(themeMenu.items.map(\.title), ChatTheme.builtIns.map(\.rawValue))
         XCTAssertEqual(accentMenu.items.map(\.title), ["Default", "Orange", "Blue", "Purple", "Pink", "Green", "Graphite", "Custom"])
-        XCTAssertNotNil(menu.items[3].image)
-        XCTAssertNil(menu.items[3].target)
-        XCTAssertEqual(menu.items[3].action, #selector(AppDelegate.checkForUpdates(_:)))
-        XCTAssertNotNil(menu.items[4].image)
-        menu.performActionForItem(at: 4)
+        let updates = try XCTUnwrap(menu.item(withTitle: "Check for Updates…"))
+        XCTAssertNotNil(updates.image)
+        XCTAssertNil(updates.target)
+        XCTAssertEqual(updates.action, #selector(AppDelegate.checkForUpdates(_:)))
+        XCTAssertNotNil(menu.item(withTitle: "Settings…")?.image)
+        menu.performActionForItem(at: menu.indexOfItem(withTitle: "Settings…"))
         XCTAssertTrue(openedSettings)
         func assertPixel(_ bitmap: NSBitmapImageRep, x: Int, y: Int, rgb: UInt32, file: StaticString = #filePath, line: UInt = #line) throws {
             let pixel = try XCTUnwrap(bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB), file: file, line: line)
